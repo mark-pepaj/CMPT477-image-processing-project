@@ -10,14 +10,13 @@ class Img:
         assert img_path is not None or img is not None, "Img needs path to image file, img_path, or image array, img, none given."
         if img_path is not None and img is None:
             img = np.array(Image.open(img_path)).astype(np.float64)
-        
+         
         self.img = img.reshape(img.shape[0], img.shape[1], -1)
         self.height = self.img.shape[0]
         self.width = self.img.shape[1]
         self.size = self.height * self.width
         self.channels = self.img.shape[2]
         self.mode = mode
-
         self.uv = None
 
 
@@ -48,8 +47,9 @@ class Img:
         return sum / self.size
 
 
-    def variance(self):
-        mean = self.mean()
+    def variance(self, mean=None):
+        if mean is None:
+            mean = self.mean()
         var = np.zeros(self.channels)
         for k in range(self.channels):
             for i in range(self.height):
@@ -57,12 +57,22 @@ class Img:
                     var[k] += (self.img[i, j, k] - mean[k])**2
         return var / self.size
 
-    def std(self):
-        return self.variance()**0.5
+    def std(self, var=None):
+        if var is None:
+            return self.variance()**0.5
+        return var**0.5
 
-    def SNR(self):
-        return self.mean() / self.std()
+    def SNR(self, mean=None, std=None):
+        if mean is None and std is None:
+            return self.mean() / self.std()
+        if mean is not None and std is not None:
+            return mean / std
+        if mean is not None and std is None:
+            return mean / self.std()
+        if mean is None and std is not None:
+            return self.mean() / std
     
+
     def MSE(self, comparison_img: "Img"):
         assert self.height == comparison_img.height, "MSE() expected both images to have identical dimensions"
         assert self.width == comparison_img.width,   "MSE() expected both images to have identical dimensions"
@@ -83,6 +93,7 @@ class Img:
 
         return self.MSE(comparison_img)**0.5
     
+
     def PSNR(self, comparison_img: "Img"):
         assert self.height == comparison_img.height, "MSE() expected both images to have identical dimensions"
         assert self.width == comparison_img.width, "MSE() expected both images to have identical dimensions"
@@ -98,7 +109,7 @@ class Img:
         return psnr
 
 
-    def compare(self, comparison_img: "Img", silent=False):
+    def compare(self, comparison_img: "Img", stats=["MSE", "RMSE", "PSNR"]):
         assert self.height == comparison_img.height, "MSE() expected both images to have identical dimensions"
         assert self.width == comparison_img.width, "MSE() expected both images to have identical dimensions"
         assert self.channels == comparison_img.channels, "MSE() expected both images to have identical dimensions"
@@ -107,12 +118,15 @@ class Img:
         rmse = mse**0.5
         psnr = 20 * np.log10(255 / rmse)
         
-        if not silent:
+        if "MSE" in stats:
             print(f"MSE:  {mse}")
+        if "RMSE" in stats:
             print(f"RMSE: {rmse}")
+        if "PSNR" in stats:
             print(f"PSNR: {psnr}")
 
         return mse, rmse, psnr
+
 
     def histogram(self, show=True, save_path=None):
         histogram = np.zeros((self.channels, 256), dtype=int)
@@ -135,21 +149,24 @@ class Img:
 
         return histogram
     
-    def show_stats(self):
+
+    def stats(self):
+        minimum = self.min()
+        maximum = self.max()
+        mean = self.mean()
+        var = self.variance(mean=mean)
+        std = self.std(var=var)
+        snr = self.SNR(mean=mean, std=std)
+        
         print(f"height:             {self.height}") 
         print(f"width:              {self.width}")
         print(f"channels:           {self.channels}")
-        print(f"min-intensity:      {self.min()}")
-        print(f"max-intensity:      {self.max()}")
-        print(f"mean:               {self.mean()}")
-        print(f"variance:           {self.variance()}")
-        print(f"standard-deviation: {self.std()}")
-        print(f"signal-noise ratio: {self.SNR()}")
-
-
-#    def fft(self):
-#        fft_img = np.fft.fft2(self.img)
-#        return Img(img=fft_img, mode="FFT")
+        print(f"min-intensity:      {minimum[-1]:.4f}")
+        print(f"max-intensity:      {maximum[-1]:.4f}")
+        print(f"mean:               {mean[-1]:.4f}")
+        print(f"variance:           {var[-1]:.4f}")
+        print(f"standard-deviation: {std[-1]:.4f}")
+        print(f"signal-noise ratio: {snr[-1]:.4f}")
 
 
     def rgb2yuv(self):
@@ -173,7 +190,6 @@ class Img:
         assert self.channels == 3, "yuv2rgb() expected 3 channels"
         
         rgb_img = Img(img=self.img.copy(), mode="RGB")
-        
         inv_yuv = np.array([
             [1,  0,        1.13983],
             [1, -0.39465, -0.5806],
@@ -243,7 +259,6 @@ class Img:
 
 
     def hsi2rgb(self):
-
         H = self.img[:, :, 0] * 360
         S = self.img[:, :, 1]
         I = self.img[:, :, 2]
@@ -344,10 +359,11 @@ class Img:
                 if mean is None:
                     mean = self.mean()
                     
-                if self.mode == "RGB":
-                    sigma = self.rgb2luma().std()[0]
-                elif self.mode == "L":
-                    sigma = self.std()[0]
+                match self.mode:
+                    case "RGB":
+                        sigma = self.rgb2luma().std()[0]
+                    case "L" | "R" | "G" | "B" | "Y" | "U" | "V" | "H" | "S" | "I":
+                        sigma = self.std()[0]
                 sigma *= std_factor
 
                 noisy_img = self.img.copy()
@@ -358,7 +374,7 @@ class Img:
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
 
-            case "salt_and_pepper":
+            case "salt and pepper":
                 noisy_img = self.salt_and_pepper_impulse_noise(p=p)
                 noisy_img = Img(img=noisy_img, mode=self.mode)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
@@ -409,30 +425,34 @@ class Img:
 
 
     # filters
-    def linear_convolution_with_window(self, W):
+    def linear_convolution_with_window(self, W, mode="spatial"):
         window_size = W.shape[0]
         filtered_img = self.img.copy()
-        img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
-        
-        for k in range(self.channels):
-            for i in range(self.height):
-                for j in range(self.width):
-                    window = img[i:window_size+i, j:window_size+j, k]
-                    filtered_img[i, j] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
+        match mode:
+            case "spatial":
+                img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
+                for k in range(self.channels):
+                    for i in range(self.height):
+                        for j in range(self.width):
+                            window = img[i:window_size+i, j:window_size+j, k]
+                            filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
+            case "frequency":
+                H = self.spatial_to_frequency(W=W, pad_height=self.height, pad_width=self.width)
+                G = np.fft.fft2(self.img, axes=(0, 1))
+                filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real
 
-        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
+        filtered_img = Img(img=filtered_img, mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img 
     
 
-    def mean_filter(self, window_size):
+    def mean_filter(self, window_size, mode="spatial"):
         W = np.ones((window_size, window_size))
         W = W / W.sum()
+        return self.linear_convolution_with_window(W=W, mode=mode)
 
-        return self.linear_convolution_with_window(W)
 
-
-    def gaussian_mean(self, window_size=3, std=1):
+    def gaussian_mean(self, window_size=3, std=1, mode="spatial"):
         window_size = min(window_size, 2 * math.ceil(3 * std) + 1)
         assert window_size % 2 != 0, "smart_mean() expected an odd window size (window_size)"
 
@@ -444,8 +464,34 @@ class Img:
                 W[i, j] =  math.exp(-(x**2 + y**2) / (2 * std**2))
         W = W / W.sum()
         
-        return self.linear_convolution_with_window(W)
+        return self.linear_convolution_with_window(W, mode=mode)
                     
+
+    def rank_order_EV(self, window_size=3, EV=25, EV_scaler=1, adaptive_EV=True):
+        filtered_img = self.img.copy()
+        img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
+
+        for k in range(self.channels):
+            for i in range(self.height):
+                for j in range(self.width):
+                    EV_interval = []
+
+                    window = img[i:window_size+i, j:window_size+j, k]
+                    if adaptive_EV:
+                        EV = EV_scaler * self.local_std(window.reshape(-1))
+
+                    center_pixel = window.reshape(-1)[(window_size**2)//2]
+                    variational_series = self.get_variational_series(window)
+                    
+                    for element in variational_series:
+                        if np.abs(center_pixel - element) <= EV:
+                            EV_interval.append(element)
+                    filtered_img[i, j, k] = self.local_mean(np.array(EV_interval))
+        filtered_img = Img(img=filtered_img, mode=self.mode) 
+        filtered_img.uv = None if self.uv is None else self.uv.copy()
+        return filtered_img
+
+
 
 
     @staticmethod
@@ -560,12 +606,18 @@ class Img:
                 Image.fromarray(np.round(np.clip(self.img.squeeze(), 0, 255)).astype(np.uint8)).show()
             case "RGB":
                 Image.fromarray(np.round(np.clip(self.img.squeeze(), 0, 255)).astype(np.uint8)).show()
+            case "R" | "G" | "B":
+                Image.fromarray(np.round(np.clip(self.img.squeeze(), 0, 255)).astype(np.uint8)).show()
             case "HSI":
                 for k in range(self.channels):
                     Image.fromarray(np.round(np.clip(self.img[:, :, k] * 255, 0, 255)).astype(np.uint8)).show()
+            case "H" | "S" | "I":
+                    Image.fromarray(np.round(np.clip(self.img.squeeze() * 255, 0, 255)).astype(np.uint8)).show()
             case "YUV":
                 for k in range(self.channels):
                     Image.fromarray(np.round(np.clip(self.img[:, :, k] + 128, 0, 255)).astype(np.uint8)).show()
+            case "Y" | "U" | "V":
+                    Image.fromarray(np.round(np.clip(self.img.squeeze() + 128, 0, 255)).astype(np.uint8)).show()
             case _:
                 print("show() doesn't support mode {self.mode}")
     
@@ -595,34 +647,99 @@ class Img:
                 return self.gaussian_mean(window_size=window_size, std=std)
 
     
-    def laplacian1(self, direction="downward"):
+    def laplacian1(self, direction="upward", add_mean=False, mode="spatial"):
         if direction == "upward":
-            W = np.array([[0, 1, 0], [1, -4, 1], [0, 1, 0]])
-        elif direction == "downward":
             W = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]])
-
-        return self.linear_convolution_with_window(W)
-
-
-    def laplacian_2(img, direction="down"):
-        if direction == "down":
-            W = np.array([[1, 1, 1], [1, -8, 1], [1, 1, 1]])
         else:
+            # downward
+            W = np.array([[0, 1, 0], [1, -4, 1], [0, 1, 0]])
+        
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+
+        if add_mean:
+            enhanced_img.img += self.mean()
+        return enhanced_img
+
+
+
+    def laplacian2(self, direction="upward", add_mean=False, mode="spatial"):
+        if direction == "upward":
             W = np.array([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]])
+        else:
+            # downward
+            W = np.array([[1, 1, 1], [1, -8, 1], [1, 1, 1]])
 
-        return self.linear_convolution_with_window(W)
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        if add_mean:
+            enhanced_img.img += self.mean()
+        return enhanced_img
 
-    
-    def sobel
+
+    def laplacian_lines(self, direction="right diagonal", add_mean=False, mode="spatial"):
+        assert direction in ("right diagonal", "horizontal", "vertical", "left diagonal"), f"laplacian_lines() expects a direction in (right diagonal, horizontal, vertical, left diagonal), {direction} was given"
+        match direction:
+            case "right diagonal":
+                W = np.array([[2, -1, -1], [-1, 2, -1], [-1, -1, 2]])
+            case "horizontal":
+                W = np.array([[-1, -1, -1], [2, 2, 2], [-1, -1, -1]])
+            case "vertical":
+                W = np.array([[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]])
+            case "left diagonal":
+                W = np.array([[-1, -1, 2], [-1, 2, -1], [2, -1, -1]])
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        if add_mean:
+            enhanced_img.img += self.mean()
+        return enhanced_img
+
+
+    def sobel(self, direction="horizontal", add_mean=False, mode="spatial"):
+        assert direction in ("horizontal", "vertical"), f"sobel() expects a direction in (horizontal, vertical), {direction} was given"
+        match direction:
+            case "horizontal":
+                W = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]])
+            case "vertical":
+                W = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        if add_mean:
+            enhanced_img.img += self.mean()
+        return enhanced_img
+ 
+    def prewitt(self, direction="horizontal", add_mean=False, mode="spatial"):
+        assert direction in ("horizontal", "vertical"), f"prewitt() expects a direction in (horizontal, vertical), {direction} was given"
+        match direction:
+            case "horizontal":
+                W = np.array([[-1, -1, -1], [0, 0, 0], [1, 1, 1]])
+            case "vertical":
+                W = np.array([[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]])
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        if add_mean:
+            enhanced_img.img += self.mean()
+        return enhanced_img
 
 
     @staticmethod
-    def window_mean(window):
+    def local_mean(A):
         sum = 0
-        for i in range(window.shape[0]):
-            for j in range(window.shape[1]):
-                sum += window[i, j]
-        return sum / (window.shape[0] * window.shape[1])
+        for i in range(A.shape[0]):
+            sum += A[i]
+        return sum / A.shape[0]
+
+
+    @staticmethod
+    def local_variance(A, mean=None):
+        if mean is None:
+            mean = Img.local_mean(A)
+        var = 0 
+        for i in range(A.shape[0]):
+            var += (A[i] - mean)**2
+        return var / A.shape[0] 
+   
+
+    @staticmethod 
+    def local_std(A, var=None):
+        if var is None:
+            return Img.local_variance(A)**0.5
+        return var**0.5
 
 
     def window_median(self, window):
@@ -630,25 +747,34 @@ class Img:
         return variational_series[window.shape[0] * window.shape[1] // 2]
 
 
-    # this function applies unsharp masking and takes as arguments the image, the coefficient, k, and the size of the local window
-    def unsharp_mask(self, window_size=3, k=1.0, mode="arithmetic mean"):
-        sharpened_img = self.img.copy()
-        img = self.pad(pad_width=window_size//2, mode="mirror", return_class=False)
+    @staticmethod
+    def spatial_to_frequency(W=None, pad_height=512, pad_width=512):
+        w_size = W.shape[0]
+        h = np.zeros((pad_height, pad_width))
+        h[:w_size, :w_size] = W
         
-        for c in range(self.channels):
-            for i in range(self.height):
-                for j in range(self.width):
-                    match mode:
-                        case "arithmetic mean":
-                            g = img[i, j, c] - self.window_mean(img[i:window_size+i, j:window_size+j, c])
-                        case "median":
-                            g = img[i, j, c] - self.window_median(img[i:window_size+i, j:window_size+j, c])
+        for _ in range(w_size//2):
+            h = np.append(h, [h[0]], axis=0)
+            h = np.delete(h, 0, axis=0)
+            h = np.append(h, h[:, 0].reshape(-1, 1), axis=1)
+            h = np.delete(h, 0, axis=1)
 
-                    sharpened_img[i, j, c] = img[i, j, c] + k * g
-       
-        sharpened_img = Img(img=np.clip(np.round(sharpened_img), 0, 255), mode=self.mode)
-        sharpened_img.uv = None if self.uv is None else self.uv.copy()
+        H = np.fft.fft2(h)
+        return H
+
+
+    # this function applies unsharp masking and takes as arguments the image, the coefficient, k, and the size of the local window
+    def unsharp_mask(self, k=1.0, mode="spatial"):
+        W = np.array([
+            [-k/9, -k/9, -k/9],
+            [-k/9, (k+1) - (k/9), -k/9],
+            [-k/9, -k/9, -k/9]
+            ])
+        
+        sharpened_img = self.linear_convolution_with_window(W, mode=mode)
+        #sharpened_img.uv = None if self.uv is None else self.uv.copy()
         return sharpened_img
+
 
     def global_frequency_correction(img, window_width=3, window_height=3, k1=0.5, k2=1, k3=0.5, mode="arithmetic mean"):
         enhanced_img = img.astype(np.float64)
@@ -669,7 +795,25 @@ class Img:
         return np.clip(np.round(enhanced_img), 0, 255).astype(np.uint8)
 
 
+    def split_channels(self):
+        assert self.channels > 1, "Cannot split a single channel"
+        match self.mode:
+            case "RGB":
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="R")
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="G")
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="B")
+            case "YUV":
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="Y")
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="U")
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="V")
+            case "HSI":
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="H")
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="S")
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="I")
+        return c1, c2, c3
 
-img = Img(img_path="DATA/images/Pepper.tif", mode="RGB")
-img = img.unsharp_mask(window_size=15, k=1.0, mode="median")
-img.show()
+
+    def combine_channels(c1: "Img", c2: "Img", c3: "Img"):
+        img = np.stack((c1.img, c2.img, c3.img), axis=2)
+        return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}")
+
