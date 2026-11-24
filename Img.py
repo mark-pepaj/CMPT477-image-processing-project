@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import random
 import math
@@ -15,7 +16,7 @@ class Img:
          
         # img is reshaped so that 3D images stay the same but 2D images are shaped as (:, :, 1)
         # this allows functions to easily process 3D images and 2D images by looping over the channels
-        self.img = img.reshape(:, :, -1)
+        self.img = np.asarray(img, dtype=np.float64).reshape(img.shape[0], img.shape[1], -1).copy()
         self.height = self.img.shape[0]
         self.width = self.img.shape[1]
         self.size = self.height * self.width
@@ -155,6 +156,8 @@ class Img:
                 for j in range(self.width):
                     histogram[k, np.clip(int(self.img[i, j, k]), 0, 255)] += 1
 
+            if not show and save_path is None:
+                continue
             fig = plt.figure()
             plt.bar(np.arange(256), histogram[k], label=f"channel {k}")
             plt.xlabel('Intensities')
@@ -249,9 +252,8 @@ class Img:
         # image must contain the .uv attribute which is passed down from rgb2luma(), without it the image cannot be restored
         assert self.uv is not None, "luma2rgb() expected self.uv from rgb2luma()"
 
-        rgb_img = Img(img=np.concatenate([self.img, self.uv], axis=-1), mode="RGB")
-        rgb_img.channels = 3
-        rgb_img = rgb_img.yuv2rgb()
+        yuv_img = Img(img=np.concatenate([self.img, self.uv], axis=-1), mode="YUV")
+        rgb_img = yuv_img.yuv2rgb()
 
         return rgb_img
 
@@ -406,7 +408,7 @@ class Img:
                 match self.mode:
                     case "RGB":
                         sigma = self.rgb2luma().std()[0]
-                    case "Y" | "R" | "G" | "B" | "Y" | "U" | "V" | "H" | "S" | "I":
+                    case _:
                         sigma = self.std()[0]
                 sigma *= std_factor
 
@@ -439,7 +441,7 @@ class Img:
     
     # applies padding to the image and returns the padded image as an Img object
     # can do zero padding or mirror padding
-    def pad(self, pad_width=1, mode="mirror", return_class=True):  
+    def pad(self, pad_width=1, mode="mirror", return_object=True):  
         padded_img = self.img.copy()
         match mode:
             case "zero":
@@ -461,7 +463,7 @@ class Img:
                 padded_img = np.append(top_edge, padded_img, axis=0)
                 padded_img = np.append(padded_img, bottom_edge, axis=0)
 
-        if return_class:
+        if return_object:
             padded_img = Img(img=padded_img, mode=self.mode)
             padded_img.uv = None if self.uv is None else self.uv.copy()
             return padded_img
@@ -475,16 +477,20 @@ class Img:
         filtered_img = self.img.copy()
         match mode:
             case "spatial":
-                img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
+                img = self.pad(pad_width=(window_size//2), mode="mirror", return_object=False)
                 for k in range(self.channels):
                     for i in range(self.height):
                         for j in range(self.width):
                             window = img[i:window_size+i, j:window_size+j, k]
                             filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
             case "frequency":
-                H = self.spatial_to_frequency(W=W, pad_height=self.height, pad_width=self.width)
-                G = np.fft.fft2(self.img, axes=(0, 1))
-                filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real
+                # mirror-pad first so the FFT's circular wrap-around only touches the padding,
+                # and flip W so this is the same sliding-window sum the spatial branch computes
+                p = window_size // 2
+                img = self.pad(pad_width=p, mode="mirror", return_object=False)
+                H = self.spatial_to_frequency(W=W[::-1, ::-1], pad_height=img.shape[0], pad_width=img.shape[1])
+                G = np.fft.fft2(img, axes=(0, 1))
+                filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real[p:p + self.height, p:p + self.width]
 
         filtered_img = Img(img=filtered_img, mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
@@ -507,15 +513,19 @@ class Img:
         window_size = min(window_size, 2 * math.ceil(3 * std) + 1)
         assert window_size % 2 != 0, "smart_mean() expected an odd window size (window_size)"
 
+        W = self.gaussian_kernel(window_size, std)
+        return self.linear_convolution_with_window(W, mode=mode)
+
+
+    # builds a normalized (window_size x window_size) gaussian kernel
+    @staticmethod
+    def gaussian_kernel(window_size=3, std=1):
         W = np.zeros((window_size, window_size))
         for i in range(window_size):
             for j in range(window_size):
                 x, y = i - window_size//2, j - window_size//2
-                #W[i, j] = 1 / ((2 * math.pi * std**2)) * math.exp(-(x**2 + y**2) / (2 * std**2))
-                W[i, j] =  math.exp(-(x**2 + y**2) / (2 * std**2))
-        W = W / W.sum()
-        
-        return self.linear_convolution_with_window(W, mode=mode)
+                W[i, j] = math.exp(-(x**2 + y**2) / (2 * std**2))
+        return W / W.sum()
 
 
     # takes window size; can use fixed EV or adaptive EV
@@ -524,35 +534,69 @@ class Img:
         # make a copy of the noisy image
         filtered_img = self.img.copy()
         # pad the image
-        img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
+        img = self.pad(pad_width=(window_size//2), mode="mirror", return_object=False)
 
-        # get the rank of the cetner pixel 
-        center_pixel_rank = (window_size**2) // 2
+        # index of the center pixel in the flattened (unsorted) window
+        center_index = (window_size**2) // 2
 
         for k in range(self.channels):
             for i in range(self.height):
                 for j in range(self.width):
                     # cut a window
                     window = img[i:window_size+i, j:window_size+j, k]
+                    flat = window.reshape(-1)
+
+                    # the center pixel and its neighbors come from the unsorted window
+                    center_pixel = flat[center_index]
+                    neighbors = np.delete(flat, center_index)
+
                     # get the variational series of the window
                     variational_series, _ = self.get_variational_series(window)
 
-                    # get the center pixel
-                    center_pixel = variational_series[center_pixel_rank]
-                    # remove the cetner pixel
-                    neighbors = np.delete(variational_series, center_pixel_rank)
+                    ev = EV_scaler * self.local_std(neighbors) if adaptive_EV else EV
 
-                    if adaptive_EV:
-                        EV = EV_scaler * self.local_std(neighbors)
-                 
-                    EV_interval = variational_series[np.abs(center_pixel - variational_series) <= EV]
+                    # still sorted, and always contains the center pixel, so never empty
+                    EV_interval = variational_series[np.abs(center_pixel - variational_series) <= ev]
 
                     filtered_img[i, j, k] = self.window_median(EV_interval)
 
         filtered_img = Img(img=filtered_img, mode=self.mode) 
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
-                    
+
+
+
+
+    def rank_order_ER(self, window_size=3, ER=4):
+        if er <= 0 or er > 4:
+            er = 4
+
+        filtered_img = self.img.copy()
+        img = self.pad(pad_width=window_size//2, return_object=False)
+
+        for k in range(self.channels):
+            for i in range(self.height):
+                for j in range(self.width):
+                    window = img[i : window_size + i, j : window_size + j, k]
+                    variational_series, indices = self.get_variational_series(window)
+                    center_pixel_rank = np.where(indices == (window_size**2)//2)[0][0]
+
+                    ER_interval = []
+                    for v in range(len(variational_series)):
+                        # if absolute value of R(pixel of interest) - the rank (k) of the elements in the variational series
+                        # is within the threshold then append k to the er interval
+                        if np.abs(center_pixel_rank - v) <= er:
+                            ER_interval.append(variational_series[v])
+
+                    # get the median of the er interval
+                    filtered_img[i, j, k] = ER_interval[len(ER_interval) // 2]
+
+        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img.uv = None if self.uv is None else self.uv.copy()
+        return filtered_img
+
+
+
 
     # insertion sort for building variational series; fast for arrays with small n
     @staticmethod
@@ -573,7 +617,7 @@ class Img:
             indices[j + 1] = key_idx
             i += 1
             
-        return A, indices
+        renurn A, indices
 
 
     # helper function to get the variational series
@@ -582,7 +626,7 @@ class Img:
         # flatten the (n x m) window
         window = window.reshape(-1)
         if sort:
-            window, indices = self.insertion_sort(window)
+            window, indices = Img.insertion_sort(window)
             return window, indices
         return window
         
@@ -593,7 +637,7 @@ class Img:
         filtered_img = self.img.copy()
 
         # apply mirror padding to the image
-        img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
+        img = self.pad(pad_width=(window_size//2), mode="mirror", return_object=False)
 
         # calculate the median index of the variational series
         median_index = window_size**2 // 2
@@ -620,14 +664,27 @@ class Img:
         # make a copy of the image to avoid mutating the original image
         filtered_img = self.img.copy() 
 
-        # apply mirror padding to the noisy image
-        img = self.pad(pad_width=(window_size//2), mode="mirror", return_class=False)
-
         # get the index of the median of the variational series
+        # (this is also the index of the center pixel in the flattened window)
         median_index = window_size**2 // 2
 
+        # kernel used to replace detected impulses (unused for median)
+        match mode:
+            case "median":
+                W = None
+            case "mean":
+                W = np.ones((window_size, window_size)) / window_size**2
+            case "smart_mean":
+                W = kernel if kernel is not None else self.gaussian_kernel(window_size, 1)
+            case "linear_convolution":
+                assert kernel is not None, "drid() with mode='linear_convolution' needs a kernel"
+                W = kernel
+            case _:
+                raise ValueError(f"drid() doesn't support mode {mode}")
+
         for _ in range(iterations):
-            img = self.pad(img=filtered_img, pad_width=(window_size//2), return_class=False)
+            # pad the current result so each iteration works on the previous one
+            img = Img(img=filtered_img, mode=self.mode).pad(pad_width=(window_size//2), mode="mirror", return_object=False)
 
             # loop over the noisy image
             for k in range(self.channels):
@@ -653,16 +710,10 @@ class Img:
                             continue
                         
                         if difference >= s:
-                            match filter_method:
-                                case "median":
-                                    filtered_img[i, j, k] = variational_series[median_index]
-                                case "linear_convolution":
-                                    filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
-                                case "mean":
-                                    W = np.ones((window_size, window_size)) * window_size**-2
-                                    filtered_img[i, j, k] = (window.reshape(1, -1) @ W).item()
-                                case "smart_mean":
-                                    filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
+                            if W is None:
+                                filtered_img[i, j, k] = variational_series[median_index]
+                            else:
+                                filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
 
         filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
@@ -690,27 +741,33 @@ class Img:
             case "Y" | "U" | "V":
                     Image.fromarray(np.round(np.clip(self.img.squeeze() + 128, 0, 255)).astype(np.uint8)).show()
             case _:
-                print("show() doesn't support mode {self.mode}")
+                print(f"show() doesn't support mode {self.mode}")
     
 
     # save an image as a .png
     # provide a path where the file should be stored
+    # HSI and YUV images are saved as one grayscale file per channel: img_H.png, img_S.png, ...
     def save(self, save_path="img.png"):
+        def to_uint8(a):
+            return np.round(np.clip(a, 0, 255)).astype(np.uint8)
+
+        stem, ext = os.path.splitext(save_path)
         match self.mode:
-            case "RGB":
-                Image.fromarray(np.round(np.clip(self.img.squeeze(), 0, 255)).astype(np.uint8)).save(save_path)
+            case "RGB" | "Y" | "R" | "G" | "B":
+                Image.fromarray(to_uint8(self.img.squeeze())).save(save_path)
             case "HSI":
                 for k in range(self.channels):
-                    Image.fromarray(np.round(np.clip(self.img[:, :, k] * 255, 0, 255)).astype(np.uint8)).save(save_path)
+                    Image.fromarray(to_uint8(self.img[:, :, k] * 255)).save(f"{stem}_{self.mode[k]}{ext}")
             case "H" | "S" | "I":
-                    Image.fromarray(np.round(np.clip(self.img.squeeze() * 255, 0, 255)).astype(np.uint8)).show()
+                Image.fromarray(to_uint8(self.img.squeeze() * 255)).save(save_path)
             case "YUV":
-                for k in range(self.channels):
-                    Image.fromarray(np.round(np.clip(self.img[:, :, k] + 128, 0, 255)).astype(np.uint8)).save(save_path)
-            case "Y" | "U" | "V":
-                    Image.fromarray(np.round(np.clip(self.img.squeeze() + 128, 0, 255)).astype(np.uint8)).save(save_path)
+                Image.fromarray(to_uint8(self.img[:, :, 0])).save(f"{stem}_Y{ext}")
+                for k in range(1, self.channels):
+                    Image.fromarray(to_uint8(self.img[:, :, k] + 128)).save(f"{stem}_{self.mode[k]}{ext}")
+            case "U" | "V":
+                Image.fromarray(to_uint8(self.img.squeeze() + 128)).save(save_path)
             case _:
-                print("save() doesn't support mode {self.mode}")
+                print(f"save() doesn't support mode {self.mode}")
 
 
     # gaussian blur is just gaussian mean
@@ -847,8 +904,8 @@ class Img:
 
     # helper function to get the median of a window
     def window_median(self, window):
-        variational_series, _ = self.insertion_sort(window.reshape(-1))
-        return variational_series[window.shape[0] * window.shape[1] // 2]
+        variational_series, _ = self.insertion_sort(np.asarray(window).reshape(-1))
+        return variational_series[variational_series.shape[0] // 2]
 
 
     # takes a kernel, zero pads it, and computes the FFT
@@ -902,8 +959,12 @@ class Img:
 
     # takes a new min and new max, and the max an intensity can be (for uint8, 256 is max)
     def equalize_histogram(self, new_min=0, new_max=255, max_val=256):
+        # H/S/I channels live in [0, 1]; everything else in [0, 255]
+        scale = 255 if self.mode in ("H", "S", "I") else 1
+        indices = np.clip(np.round(self.img * scale), 0, max_val - 1).astype(int)
+
         # get the a histogram
-        histogram = self.histogram(show=False)[0]
+        histogram = Img(img=indices, mode=self.mode).histogram(show=False)[0]
 
         # perform histogram equalization according to the algorithm, by building a mapping from original pixel values to new pixel values
         S = np.zeros(max_val, dtype=float)  
@@ -917,8 +978,7 @@ class Img:
             S[i] = S[i] * d + new_min
 
         S = np.clip(np.round(S), 0, max_val-1)
-        indices = np.clip(np.round(self.img * 255)).astype(int)
-        equalized_img = S[indices] / 255
+        equalized_img = S[indices] / scale
         equalized_img = Img(img=equalized_img, mode=self.mode)
         equalized_img.uv = None if self.uv is None else self.uv.copy()
         # return the histogram equalized image as an object of Img
@@ -945,7 +1005,7 @@ class Img:
 
 
     # takes 3 objects of Img and stacks their arrays; returns an Img object of the stacked array
+    @staticmethod
     def combine_channels(c1: "Img", c2: "Img", c3: "Img"):
         img = np.stack((c1.img, c2.img, c3.img), axis=2)
         return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}")
-
