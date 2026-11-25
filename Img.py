@@ -617,7 +617,7 @@ class Img:
             indices[j + 1] = key_idx
             i += 1
             
-        renurn A, indices
+        return A, indices
 
 
     # helper function to get the variational series
@@ -785,6 +785,19 @@ class Img:
                 pass
             case "defocus":
                 pass
+    
+    def wiener(self, alpha=1e-3, blur="gaussian"):
+        H = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
+        H = self.spatial_to_frequency(H)
+        H_conj = np.conj(H)
+        G = np.fft.fft2(self.img)
+            
+        K = Img(img=self.img - self.rank_order_EV(EV_scaler=2.5).img, mode=self.mode).variance() / self.variance()
+        
+        filtered_img = np.fft.ifft2((H_conj / (np.abs(H**2) + K)) * G).real
+        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img.uv = None if self.uv is None else self.uv.copy()
+        return filtered_img
 
 
     # laplace1 edge detection
