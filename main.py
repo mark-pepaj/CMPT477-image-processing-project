@@ -125,7 +125,16 @@ while True:
                 square = graph.draw_rectangle((square_x_i, square_y_i), (square_x_f, square_x_f), fill_color="lightgray", line_color="gray")
                 image = graph.draw_image(data=to_png_bytes(pil, size), location=(image_x, image_y))
         case "Save":
-            pass
+            if image:
+                save_path = sg.popup_get_file(
+                        "Save Image As",
+                        save_as=True,
+                        no_window=True,
+                        default_extension=".png",
+                        )
+                if save_path:
+                    img.save(save_path)
+                    sg.popup(f"Saved to:\n{save_path}")
         case sg.WIN_CLOSED | "Exit":
             break
         case "-GRAPH-":
