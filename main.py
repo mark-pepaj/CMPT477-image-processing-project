@@ -50,15 +50,55 @@ layout = [[sg.Menu(menu_def)],
 window = sg.Window("Image Processor", layout, location=(0, 0), keep_on_top=True, resizable=True, margins=(0, 0), finalize=True)
 graph = window["-GRAPH-"]
 
-start_x = 20
-start_y = 20
+"""
+(20, 20)                    (512 + 20, 20)
+        ---------------------
+        | title       close |
+(30, 30)--------------------- (512 + 30 + pad/2, )
+        | ----------------- |
+        | |               | |
+        | |               | |
+        | |               | |
+        | |               | |
+        | |               | |
+        | ----------------- |
+        ---------------------
+(30, 512 + 30)              (512 + 30 + pad/2, 512 + 30 + pad/2)
+"""
+
+
+pad = 10
+
+bar_x_i = 30
+bar_y_i = 10
+bar_x_f = 512 + 30 + pad
+bar_y_f = 30 
+
+square_x_i = 30
+square_y_i = 30 
+square_x_f = 512 + 30 + pad
+square_y_f = 512 + 30 + pad 
+
+image_x = 30 + pad / 2 
+image_y = 30 + pad / 2
+
+title_x = bar_x_i + pad/2
+title_y = bar_y_i + pad 
+
+close_x_i = bar_x_f - 20 
+close_y_i = bar_y_i + 2 
+close_x_f = bar_x_f - 4
+close_y_f = bar_y_f - 2
+
 
 square = None
 bar = None
-image_id = None
+image = None
 title = None
-
+close = None
 dragging = False
+
+
 while True:
     event, values = window.read()
     match event:
@@ -68,21 +108,27 @@ while True:
                 img = Img(img_path=file, mode="Y")
                 pil = Image.open(file)
 
-                top_left, bottom_right = (start_x, start_y), (img.width + start_x + 8, img.height + start_y + 8)
+                #top_left, bottom_right = (start_x, start_y), (img.width + start_x + 8, img.height + start_y + 8)
 
-                if image_id:
-                    graph.delete_figure(image_id)
+                if image:
+                    graph.delete_figure(image)
                     graph.delete_figure(title)
+                    graph.delete_figure(close)
                     graph.delete_figure(bar)
                     graph.delete_figure(square)
 
-                square = graph.draw_rectangle(top_left, bottom_right, fill_color="lightgray", line_color="gray")
-                bar = graph.draw_rectangle((start_x, start_y), (img.width + start_x + 8, 0), fill_color="lightgray", line_color="gray")
-                title = graph.draw_text(os.path.basename(file), text_location=sg.TEXT_LOCATION_LEFT, location=(24, 10), color="black", font=("Arial", 10))
 
-                (top_left_x, top_left_y), (bottom_right_x, bottom_right_y) = graph.get_bounding_box(square)
+                #file = "DATA/images/Airplane-F16.png"
+                #pil = Image.open(file)
+                img = Img(img_path=file, mode=pil.mode)
                 size = (int(img.width), int(img.height))
-                image_id = graph.draw_image(data=to_png_bytes(pil, size), location=(top_left_x+4, top_left_y+4))
+
+                bar = graph.draw_rectangle((bar_x_i, bar_y_i), (bar_x_f, bar_y_f), fill_color="lightgray", line_color="gray")
+                title = graph.draw_text(os.path.basename(file), text_location=sg.TEXT_LOCATION_LEFT, location=(title_x, title_y), color="black", font=("Arial", 10))
+                close = graph.draw_rectangle((close_x_i, close_y_i), (close_x_f, close_y_f), fill_color="red", line_color="gray")
+                close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(close_x_i + pad/2 - 2, close_y_i + pad/2 + 3), color="white", font=("Arial", 12))
+                square = graph.draw_rectangle((square_x_i, square_y_i), (square_x_f, square_x_f), fill_color="lightgray", line_color="gray")
+                image = graph.draw_image(data=to_png_bytes(pil, size), location=(image_x, image_y))
         case "Save":
             pass
         case sg.WIN_CLOSED | "Exit":
@@ -95,13 +141,17 @@ while True:
                     dragging = True
                     (top_left_x, top_left_y), _ = graph.get_bounding_box(square)
                     x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
-                if image_id in figure:
+                if image in figure:
                     dragging = True
-                    (top_left_x, top_left_y), _ = graph.get_bounding_box(image_id)
+                    (top_left_x, top_left_y), _ = graph.get_bounding_box(image)
                     x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
                 if bar in figure:
                     dragging = True
                     (top_left_x, top_left_y), _ = graph.get_bounding_box(bar)
+                    x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
+                if close in figure:
+                    dragging = True
+                    (top_left_x, top_left_y), _ = graph.get_bounding_box(close)
                     x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
                 if title in figure:
                     dragging = True
@@ -112,7 +162,8 @@ while True:
                 graph.relocate_figure(square, mouse_x - x_off, mouse_y - y_off)
                 graph.relocate_figure(bar, mouse_x - x_off, mouse_y - y_off - 20)
                 graph.relocate_figure(title, mouse_x - x_off + 4, mouse_y - y_off - 10)
-                graph.relocate_figure(image_id, mouse_x - x_off + 4, mouse_y - y_off + 4)
+                graph.relocate_figure(close, mouse_x - x_off + img.width - start_x + 4, mouse_y - y_off - 18)
+                graph.relocate_figure(image, mouse_x - x_off + 4, mouse_y - y_off + 4)
         case "-GRAPH-+UP":
             dragging = False
         # processing methods
