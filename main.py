@@ -98,40 +98,32 @@ square = None
 image = None
 dragging = False
 
-
-#match event:
-    #case "Import":
-        #file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
-        #if file:
-file = "DATA/images/Airplane-F16.png"
-#img = Img(img_path=file, mode="Y")
-pil = Image.open(file)
-
-            #top_left, bottom_right = (start_x, start_y), (img.width + start_x + 8, img.height + start_y + 8)
-
-if image:
-    graph.delete_figure(image)
-    graph.delete_figure(title)
-    graph.delete_figure(close)
-    graph.delete_figure(bar)
-    graph.delete_figure(square)
-
-
-            #file = "DATA/images/Airplane-F16.png"
-            #pil = Image.open(file)
-img = Img(img_path=file, mode=pil.mode)
-size = (int(img.width), int(img.height))
-
-bar = graph.draw_rectangle((bar_x_i, bar_y_i), (bar_x_f, bar_y_f), fill_color="lightgray", line_color="gray")
-title = graph.draw_text(os.path.basename(file), text_location=sg.TEXT_LOCATION_LEFT, location=(title_x, title_y), color="black", font=("Arial", 10))
-close = graph.draw_rectangle((close_x_i, close_y_i), (close_x_f, close_y_f), fill_color="red", line_color="gray")
-close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(close_x_i + pad/2 - 2, close_y_i + pad/2 + 3), color="white", font=("Arial", 12))
-square = graph.draw_rectangle((square_x_i, square_y_i), (square_x_f, square_x_f), fill_color="lightgray", line_color="gray")
-image = graph.draw_image(data=to_png_bytes(pil, size), location=(image_x, image_y))
-
 while True:
     event, values = window.read()
     match event:
+        case "Import":
+            file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
+            if file:
+                img = Img(img_path=file, mode="Y")
+                pil = Image.open(file)
+
+                if image:
+                    graph.delete_figure(image)
+                    graph.delete_figure(title)
+                    graph.delete_figure(close)
+                    graph.delete_figure(close_txt)
+                    graph.delete_figure(bar)
+                    graph.delete_figure(square)
+
+                img = Img(img_path=file, mode=pil.mode)
+                size = (int(img.width), int(img.height))
+
+                bar = graph.draw_rectangle((bar_x_i, bar_y_i), (bar_x_f, bar_y_f), fill_color="lightgray", line_color="gray")
+                title = graph.draw_text(os.path.basename(file), text_location=sg.TEXT_LOCATION_LEFT, location=(title_x, title_y), color="black", font=("Arial", 10))
+                close = graph.draw_rectangle((close_x_i, close_y_i), (close_x_f, close_y_f), fill_color="red", line_color="gray")
+                close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(close_x_i + pad/2 - 2, close_y_i + pad/2 + 3), color="white", font=("Arial", 12))
+                square = graph.draw_rectangle((square_x_i, square_y_i), (square_x_f, square_x_f), fill_color="lightgray", line_color="gray")
+                image = graph.draw_image(data=to_png_bytes(pil, size), location=(image_x, image_y))
         case "Save":
             pass
         case sg.WIN_CLOSED | "Exit":
@@ -140,10 +132,18 @@ while True:
             mouse_x, mouse_y = values["-GRAPH-"]
             if not dragging:
                 figure = graph.get_figures_at_location(values["-GRAPH-"])
-                if bar in figure:
-                    dragging = True
-                    (top_left_x, top_left_y), _ = graph.get_bounding_box(figure)
-                    x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
+                if figure:
+                    if figure[-1] in (bar, title):
+                        dragging = True
+                        (top_left_x, top_left_y), _ = graph.get_bounding_box(bar)
+                        x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
+                    elif figure[-1] in (close, close_txt):
+                        graph.delete_figure(image)
+                        graph.delete_figure(title)
+                        graph.delete_figure(close)
+                        graph.delete_figure(close_txt)
+                        graph.delete_figure(bar)
+                        graph.delete_figure(square)
             else:
                 graph.relocate_figure(bar,    mouse_x - x_off, mouse_y - y_off)
                 graph.relocate_figure(title,  mouse_x - x_off + pad/2, mouse_y - y_off + pad)
@@ -155,7 +155,15 @@ while True:
             dragging = False
         # processing methods
         case "Show Stats":
-            sg.popup("Feature Not Available") 
+            if image:
+                minimum, maximum, mean, var, std, snr = img.stats()
+                sg.popup(
+                        f"Min:  {np.round(minimum, 4)}  \tMax:      {np.round(maximum, 4)}",
+                        f"Mean: {np.round(mean, 4)}\tVariance: {np.round(var, 4)}",
+                        f"Standard Deviation: {np.round(std, 4)}",
+                        f"SNR:                {np.round(snr, 4)}",
+                        title="Image Statistics"
+                        )
         case "Show Histogram":
             sg.popup("Feature Not Available") 
         case "Compare Two Images":
