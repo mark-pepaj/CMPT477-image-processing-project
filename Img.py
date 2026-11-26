@@ -122,6 +122,10 @@ class Img:
             else:
                 psnr[k] = 20 * np.log10(255 / rmse[k])
         return psnr
+    
+    @staticmethod
+    def ISNR(original_img: Img, blurry_img: Img, deblurred_img: Img):
+        return 10 * np.log10(((original_img.img - blurry_img.img)**2).sum() / ((original_img.img - deblurred_img.img)**2).sum())
 
 
     # get the MSE, RMSE, and PSNR all at once and print
@@ -484,13 +488,9 @@ class Img:
                             window = img[i:window_size+i, j:window_size+j, k]
                             filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
             case "frequency":
-                # mirror-pad first so the FFT's circular wrap-around only touches the padding,
-                # and flip W so this is the same sliding-window sum the spatial branch computes
-                p = window_size // 2
-                img = self.pad(pad_width=p, mode="mirror", return_object=False)
-                H = self.spatial_to_frequency(W=W[::-1, ::-1], pad_height=img.shape[0], pad_width=img.shape[1])
-                G = np.fft.fft2(img, axes=(0, 1))
-                filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real[p:p + self.height, p:p + self.width]
+                H = self.spatial_to_frequency(W=W, pad_height=self.height, pad_width=self.width)
+                G = np.fft.fft2(self.img, axes=(0, 1))
+                filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real
 
         filtered_img = Img(img=filtered_img, mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
@@ -509,17 +509,16 @@ class Img:
     # takes the window size and a parameter sigma and generates a gaussian mean kernel
     # performs linear convolution with the kernel
     # can do spatial or frequency domain processing, frequency is default for speed
-    def gaussian_mean(self, window_size=3, std=1, mode="frequency"):
-        window_size = min(window_size, 2 * math.ceil(3 * std) + 1)
-        assert window_size % 2 != 0, "smart_mean() expected an odd window size (window_size)"
-
+    def gaussian_mean(self, window_size=None, std=1, mode="frequency"):
         W = self.gaussian_kernel(window_size, std)
         return self.linear_convolution_with_window(W, mode=mode)
 
 
     # builds a normalized (window_size x window_size) gaussian kernel
     @staticmethod
-    def gaussian_kernel(window_size=3, std=1):
+    def gaussian_kernel(window_size=None, std=1):
+        if window_size == None:
+            window_size = 2 * math.ceil(3 * std) + 1
         W = np.zeros((window_size, window_size))
         for i in range(window_size):
             for j in range(window_size):
@@ -771,8 +770,44 @@ class Img:
 
 
     # gaussian blur is just gaussian mean
-    def gaussian_blur(self, window_size=3, std=1):
-        return self.gaussian_mean(window_size=window_size, std=std)
+    def gaussian_blur(self, std=1, mode="frequency"):
+        W = self.gaussian_kernel(std=std)
+        return self.linear_convolution_with_window(W, mode=mode)
+
+    
+    @staticmethod
+    def uniform_linear_motion_kernel(length=3, angle=90):
+        length = length if length % 2 != 0 else length + 1
+        angle = np.deg2rad(angle)
+        W = np.zeros((length, length))
+        c = length // 2
+        for i in range(length):
+            for j in range(length):
+                x, y = c - i, c - j
+                if np.sqrt(x**2 + y**2) <= (length / 2) and np.abs(x * np.cos(angle) - y * np.sin(angle)) <= 0.5:
+                    W[i, j] = 1
+        return W / W.sum()
+
+
+    def uniform_linear_motion_blur(self, length=3, angle=90, mode="frequency"):
+        W = self.uniform_linear_motion_kernel(length=length, angle=angle)
+        return self.linear_convolution_with_window(W, mode=mode)
+
+    
+    @staticmethod
+    def uniform_optical_defocus_kernel(radius=3):
+        W = np.zeros((radius, radius))
+        center = radius // 2
+        for i in range(radius):
+            for j in range(radius):
+                x, y = center - i, center - j
+                if np.abs(x) < (radius / 2) and np.abs(y) < (radius / 2):
+                    W[i, j] = 1
+        return W / (W**2).sum()
+
+    def uniform_optical_defocus_blur(self, radius=3, mode="frequency"):
+        W = self.uniform_optical_defocus_kernel(radius=radius)
+        return self.linear_convolution_with_window(W, mode=mode)
 
 
     # function to apply blur
@@ -786,15 +821,26 @@ class Img:
             case "defocus":
                 pass
     
-    def wiener(self, alpha=1e-3, blur="gaussian"):
-        H = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
-        H = self.spatial_to_frequency(H)
-        H_conj = np.conj(H)
-        G = np.fft.fft2(self.img)
+
+    def wiener(self, sigma=1, alpha=1e-3, length=3, angle=90, radius=3, blur="gaussian"):
+        match blur:
+            case "gaussian":
+                W = self.gaussian_kernel(std=sigma)
+            case "motion":
+                W = self.uniform_linear_motion_kernel(length=length, angle=angle)
+            case "defocus":
+                W = self.uniform_optical_defocus_kernel(radius=radius)
+
+        filtered_img = np.zeros(self.img.shape, dtype=float)
+        for k in range(self.channels):
+            H = self.spatial_to_frequency(W)
+            H_conj = np.conj(H)
+            G = np.fft.fft2(self.img[:, :, k])
+                
+            K = Img(img=self.img - self.rank_order_EV(EV_scaler=2.5).img, mode=self.mode).variance() / self.variance()
             
-        K = Img(img=self.img - self.rank_order_EV(EV_scaler=2.5).img, mode=self.mode).variance() / self.variance()
-        
-        filtered_img = np.fft.ifft2((H_conj / (np.abs(H**2) + K)) * G).real
+            filtered_img[:, :, k] = np.fft.ifft2((H_conj / (np.abs(H**2) + alpha *K)) * G).real
+
         filtered_img = Img(img=filtered_img, mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
