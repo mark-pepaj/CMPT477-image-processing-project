@@ -124,7 +124,7 @@ class Img:
         return psnr
     
     @staticmethod
-    def ISNR(original_img: Img, blurry_img: Img, deblurred_img: Img):
+    def ISNR(original_img: "Img", blurry_img: "Img", deblurred_img: "Img"):
         return 10 * np.log10(((original_img.img - blurry_img.img)**2).sum() / ((original_img.img - deblurred_img.img)**2).sum())
 
 
@@ -152,7 +152,7 @@ class Img:
     # get the histogram of an image
     # can display it with show=True
     # can save it by specifying a save_path
-    def histogram(self, show=True, save_path=None):
+    def histogram(self, show=False, save_path=None):
         histogram = np.zeros((self.channels, 256), dtype=int)
 
         for k in range(self.channels):
@@ -177,7 +177,7 @@ class Img:
     
 
     # compute and print the stats of an image
-    def stats(self):
+    def stats(self, show=False):
         minimum = self.min()
         maximum = self.max()
         mean = self.mean()
@@ -185,15 +185,16 @@ class Img:
         std = self.std(var=var)
         snr = self.SNR(mean=mean, std=std)
         
-        print(f"height:             {self.height}") 
-        print(f"width:              {self.width}")
-        print(f"channels:           {self.channels}")
-        print(f"min-intensity:      {minimum[-1]:.4f}")
-        print(f"max-intensity:      {maximum[-1]:.4f}")
-        print(f"mean:               {mean[-1]:.4f}")
-        print(f"variance:           {var[-1]:.4f}")
-        print(f"standard-deviation: {std[-1]:.4f}")
-        print(f"signal-noise ratio: {snr[-1]:.4f}")
+        if show:
+            print(f"height:             {self.height}") 
+            print(f"width:              {self.width}")
+            print(f"channels:           {self.channels}")
+            print(f"min-intensity:      {minimum[-1]:.4f}")
+            print(f"max-intensity:      {maximum[-1]:.4f}")
+            print(f"mean:               {mean[-1]:.4f}")
+            print(f"variance:           {var[-1]:.4f}")
+            print(f"standard-deviation: {std[-1]:.4f}")
+            print(f"signal-noise ratio: {snr[-1]:.4f}")
         
         return minimum, maximum, mean, var, std, snr
 
@@ -243,7 +244,7 @@ class Img:
         luma_img = self.rgb2yuv()
         luma_img.uv = luma_img.img[:, :, 1:3]
         luma_img.img = luma_img.img[:, :, 0:1]
-        luma_img.mode = "Y"
+        luma_img.mode = "L"
         luma_img.channels = 1
         
         return luma_img
@@ -567,8 +568,8 @@ class Img:
 
 
     def rank_order_ER(self, window_size=3, ER=4):
-        if er <= 0 or er > 4:
-            er = 4
+        if ER <= 0 or er > 4:
+            ER = 4
 
         filtered_img = self.img.copy()
         img = self.pad(pad_width=window_size//2, return_object=False)
@@ -584,7 +585,7 @@ class Img:
                     for v in range(len(variational_series)):
                         # if absolute value of R(pixel of interest) - the rank (k) of the elements in the variational series
                         # is within the threshold then append k to the er interval
-                        if np.abs(center_pixel_rank - v) <= er:
+                        if np.abs(center_pixel_rank - v) <= ER:
                             ER_interval.append(variational_series[v])
 
                     # get the median of the er interval
@@ -723,7 +724,7 @@ class Img:
     # works for different modes (RGB, HSI, YUV, Y, R, G, B, etc.)
     def show(self):
         match self.mode:
-            case "Y":
+            case "L":
                 Image.fromarray(np.round(np.clip(self.img.squeeze(), 0, 255)).astype(np.uint8)).show()
             case "RGB":
                 Image.fromarray(np.round(np.clip(self.img.squeeze(), 0, 255)).astype(np.uint8)).show()
@@ -752,7 +753,7 @@ class Img:
 
         stem, ext = os.path.splitext(save_path)
         match self.mode:
-            case "RGB" | "Y" | "R" | "G" | "B":
+            case "RGB" | "L" | "R" | "G" | "B":
                 Image.fromarray(to_uint8(self.img.squeeze())).save(save_path)
             case "HSI":
                 for k in range(self.channels):
