@@ -3,8 +3,10 @@ import os
 import numpy as np
 from PIL import Image
 import PySimpleGUI as sg
+import matplotlib.pyplot as plt
 
 from Img import Img
+
 
 def to_png_bytes(img, size=None):
     if size:
@@ -50,23 +52,6 @@ layout = [[sg.Menu(menu_def)],
 window = sg.Window("Image Processor", layout, location=(0, 0), keep_on_top=True, resizable=True, margins=(0, 0), finalize=True)
 graph = window["-GRAPH-"]
 
-"""
-(20, 20)                    (512 + 20, 20)
-        ---------------------
-        | title       close |
-(30, 30)--------------------- (512 + 30 + pad/2, )
-        | ----------------- |
-        | |               | |
-        | |               | |
-        | |               | |
-        | |               | |
-        | |               | |
-        | ----------------- |
-        ---------------------
-(30, 512 + 30)              (512 + 30 + pad/2, 512 + 30 + pad/2)
-"""
-
-
 pad = 10
 
 bar_x_i = 30
@@ -97,6 +82,7 @@ close = None
 square = None
 image = None
 dragging = False
+
 
 while True:
     event, values = window.read()
@@ -142,7 +128,7 @@ while True:
             if not dragging:
                 figure = graph.get_figures_at_location(values["-GRAPH-"])
                 if figure:
-                    if figure[-1] in (bar, title):
+                    if figure[-1] in (bar, title, square, image):
                         dragging = True
                         (top_left_x, top_left_y), _ = graph.get_bounding_box(bar)
                         x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
@@ -167,14 +153,15 @@ while True:
             if image:
                 minimum, maximum, mean, var, std, snr = img.stats()
                 sg.popup(
-                        f"Min:  {np.round(minimum, 4)}  \tMax:      {np.round(maximum, 4)}",
+                        f"Min: {np.round(minimum, 4)}\t  Max: {np.round(maximum, 4)}",
                         f"Mean: {np.round(mean, 4)}\tVariance: {np.round(var, 4)}",
                         f"Standard Deviation: {np.round(std, 4)}",
                         f"SNR:                {np.round(snr, 4)}",
                         title="Image Statistics"
                         )
         case "Show Histogram":
-            sg.popup("Feature Not Available") 
+            if image:
+                img.histogram(show=True)
         case "Compare Two Images":
             sg.popup("Feature Not Available") 
         case "Linear Convolution w/ Window":
