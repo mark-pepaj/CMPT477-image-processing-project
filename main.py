@@ -20,8 +20,13 @@ def to_png_bytes(img, size=None):
 
 class Tile:
     def __init__(self, img_path=None, img:"Img"=None, x=30, y=10):
-        self.pil = Image.open(img_path)
-        self.img = Img(img_path=img_path, mode=self.pil.mode)
+        if img is None and img_path is not None:
+            self.pil = Image.open(img_path)
+            self.img = Img(img_path=img_path, mode=self.pil.mode)
+        elif img is not None and img_path is None:
+            self.pil = Image.fromarray(np.clip(np.round(img.img.squeeze()), 0, 255).astype(np.uint8))
+            self.img = img
+
         self.size = (int(self.img.width), int(self.img.height))
 
         self.pad = 10
@@ -49,7 +54,8 @@ class Tile:
         self.close_y_f = self.bar_y_f - 2        
 
         self.bar = graph.draw_rectangle((self.bar_x_i, self.bar_y_i), (self.bar_x_f, self.bar_y_f), fill_color="lightgray", line_color="gray")
-        self.title = graph.draw_text(os.path.basename(img_path), text_location=sg.TEXT_LOCATION_LEFT, location=(self.title_x, self.title_y), color="black", font=("Arial", 10))
+        filename = os.path.basename(img_path) if img_path else "Untitled"
+        self.title = graph.draw_text(filename, text_location=sg.TEXT_LOCATION_LEFT, location=(self.title_x, self.title_y), color="black", font=("Arial", 10))
         self.close = graph.draw_rectangle((self.close_x_i, self.close_y_i), (self.close_x_f, self.close_y_f), fill_color="red", line_color="gray")
         self.close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(self.close_x_i + self.pad/2 - 2, self.close_y_i + self.pad/2 + 3), color="white", font=("Arial", 12))
         self.square = graph.draw_rectangle((self.square_x_i, self.square_y_i), (self.square_x_f, self.square_y_f), fill_color="lightgray", line_color="gray")
@@ -57,6 +63,22 @@ class Tile:
 
     def figures(self):
         return (self.bar, self.title, self.close, self.close_txt, self.square, self.image)
+    
+    def to_front(self):
+        for f in self.figures():
+            graph.bring_figure_to_front(f)
+    
+    def delete_figures(self):
+        for f in (self.image, self.title, self.close, self.close_txt, self.bar, self.square):
+            graph.delete_figure(f)
+
+    def move_figures(self, x, y):
+        graph.relocate_figure(self.bar,       x,                                 y)
+        graph.relocate_figure(self.title,     x + self.pad/2,                    y + self.pad)
+        graph.relocate_figure(self.close,     x + self.img.width - 10,           y + 2)
+        graph.relocate_figure(self.close_txt, x + self.img.width - self.pad + 3, y + self.pad)
+        graph.relocate_figure(self.square,    x,                                 y + self.pad + 10)
+        graph.relocate_figure(self.image,     x + self.pad/2,                    y + 2 * self.pad + self.pad/2)
 
 
 
@@ -122,7 +144,8 @@ while True:
         case "Import":
             file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
             if file:
-                tiles.append(Tile(img_path=file, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles)))
+                selected = Tile(img_path=file, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles))
+                tiles.append(selected)
 
 #        case "Save":
 #            if len(tiles) > 0:
@@ -148,30 +171,23 @@ while True:
                                 selected = t
                                 break
                         if figure[-1] not in (selected.close, selected.close_txt):
-                            for f in selected.figures():
-                                graph.bring_figure_to_front(f)
+                            selected.to_front()
                             dragging = True
                             (top_left_x, top_left_y), _ = graph.get_bounding_box(selected.bar)
                             x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
                         else:
-                            for f in (selected.image, selected.title, selected.close, selected.close_txt, selected.bar, selected.square):
-                                graph.delete_figure(f)
+                            selected.delete_figures()
                             selected = None
                 else:
                     if selected:
-                        graph.relocate_figure(selected.bar,        mouse_x - x_off,                                         mouse_y - y_off)
-                        graph.relocate_figure(selected.title,      mouse_x - x_off + selected.pad/2,                        mouse_y - y_off + selected.pad)
-                        graph.relocate_figure(selected.close,      mouse_x - x_off + selected.img.width - 10,               mouse_y - y_off + 2)
-                        graph.relocate_figure(selected.close_txt,  mouse_x - x_off + selected.img.width - selected.pad + 3, mouse_y - y_off + selected.pad)
-                        graph.relocate_figure(selected.square,     mouse_x - x_off,                                         mouse_y - y_off + selected.pad + 10)
-                        graph.relocate_figure(selected.image,      mouse_x - x_off + selected.pad/2,                        mouse_y - y_off + 2 * selected.pad + selected.pad/2)
+                        selected.move_figures(x=mouse_x - x_off, y=mouse_y - y_off)
         case "-GRAPH-+UP":
             if selected:
                 dragging = False
         # processing methods
         case "Show Stats":
-            if len(tiles) > 0:
-                minimum, maximum, mean, var, std, snr = tiles.stats()
+            if selected:
+                minimum, maximum, mean, var, std, snr = selected.stats()
                 sg.popup(
                         f"Min: {np.round(minimum, 4)}\t  Max: {np.round(maximum, 4)}",
                         f"Mean: {np.round(mean, 4)}\tVariance: {np.round(var, 4)}",
@@ -180,14 +196,20 @@ while True:
                         title="Image Statistics"
                         )
         case "Show Histogram":
-            if len(tiles) > 0:
-                tiles[0].histogram(show=True)
+            if selected:
+                selected.histogram(show=True)
         case "Compare Two Images":
             sg.popup("Feature Not Available") 
         case "Linear Convolution w/ Window":
+            #if selected:
+            #    tiles.append(selected.img.linear_convolution_with_window())
             sg.popup("Feature Not Available") 
         case "Mean Filter":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.mean_filter(window_size=3)
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles)))
+            else:
+                sg.popup("No Image Selected") 
         case "Smart Mean (Gaussian Filter)":
             sg.popup("Feature Not Available") 
         case "Differential Rank Impulse Detector (DRID)":
