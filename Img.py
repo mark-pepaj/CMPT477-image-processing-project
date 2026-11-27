@@ -253,7 +253,7 @@ class Img:
     # convert image from Luminosity channel back to RGB
     def luma2rgb(self):
         # image must be Y channel image
-        assert self.mode == "Y", "luma2rgb() expected an image in the Y channel"
+        assert self.mode == "L", "luma2rgb() expected an image in the Y channel"
         # image must contain the .uv attribute which is passed down from rgb2luma(), without it the image cannot be restored
         assert self.uv is not None, "luma2rgb() expected self.uv from rgb2luma()"
 
@@ -568,7 +568,7 @@ class Img:
 
 
     def rank_order_ER(self, window_size=3, ER=4):
-        if ER <= 0 or er > 4:
+        if ER <= 0 or ER > 4:
             ER = 4
 
         filtered_img = self.img.copy()
@@ -834,7 +834,7 @@ class Img:
 
         filtered_img = np.zeros(self.img.shape, dtype=float)
         for k in range(self.channels):
-            H = self.spatial_to_frequency(W)
+            H = self.spatial_to_frequency(W, pad_height=self.height, pad_width=self.width)
             H_conj = np.conj(H)
             G = np.fft.fft2(self.img[:, :, k])
                 
