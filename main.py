@@ -8,6 +8,8 @@ import matplotlib.pyplot as plt
 from Img import Img
 
 
+# generated using Claude
+# this function takes an image file and gets the png bytes that PySimpleGUI needs to display the image
 def to_png_bytes(img, size=None):
     if size:
         img = img.resize(size)
@@ -16,24 +18,74 @@ def to_png_bytes(img, size=None):
     return buf.getvalue()
 
 
+class Tile:
+    def __init__(self, img_path=None, img:"Img"=None, x=30, y=10):
+        self.pil = Image.open(img_path)
+        self.img = Img(img_path=img_path, mode=self.pil.mode)
+        self.size = (int(self.img.width), int(self.img.height))
+
+        self.pad = 10
+
+        self.bar_x_i = x
+        self.bar_y_i = y 
+
+        self.bar_x_f = self.img.height + self.bar_x_i + self.pad
+        self.bar_y_f = self.bar_x_i 
+
+        self.square_x_i = self.bar_x_i
+        self.square_y_i = self.bar_x_i
+        self.square_x_f = self.img.height + self.bar_x_i + self.pad
+        self.square_y_f = self.img.width  + self.bar_x_i + self.pad 
+
+        self.image_x = self.bar_x_i + self.pad / 2 
+        self.image_y = self.bar_x_i + self.pad / 2
+
+        self.title_x = self.bar_x_i + self.pad/2
+        self.title_y = self.bar_y_i + self.pad 
+
+        self.close_x_i = self.bar_x_f - 20 
+        self.close_y_i = self.bar_y_i + 2 
+        self.close_x_f = self.bar_x_f - 4
+        self.close_y_f = self.bar_y_f - 2        
+
+        self.bar = graph.draw_rectangle((self.bar_x_i, self.bar_y_i), (self.bar_x_f, self.bar_y_f), fill_color="lightgray", line_color="gray")
+        self.title = graph.draw_text(os.path.basename(img_path), text_location=sg.TEXT_LOCATION_LEFT, location=(self.title_x, self.title_y), color="black", font=("Arial", 10))
+        self.close = graph.draw_rectangle((self.close_x_i, self.close_y_i), (self.close_x_f, self.close_y_f), fill_color="red", line_color="gray")
+        self.close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(self.close_x_i + self.pad/2 - 2, self.close_y_i + self.pad/2 + 3), color="white", font=("Arial", 12))
+        self.square = graph.draw_rectangle((self.square_x_i, self.square_y_i), (self.square_x_f, self.square_y_f), fill_color="lightgray", line_color="gray")
+        self.image = graph.draw_image(data=to_png_bytes(self.pil, self.size), location=(self.image_x, self.image_y))
+
+    def figures(self):
+        return (self.bar, self.title, self.close, self.close_txt, self.square, self.image)
+
+
+
+# set the theme of the GUI
 sg.theme("LightGrey1")
 
+# the width and height of the GUI viewport
 W, H = 2048, 1024
+
 background_color = "#FFFFFF"
 
+# configure the menu
 menu_def = [
         ['File', ['Import', 'Save', 'Exit']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Noise', ['Additive', ['Gaussian'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', [], 'Periodic', []]],
         ['Blur', ['Gaussian', 'Motion', 'Defocus']],
-        ['Help', 'Documentation'], 
         ]
 
+
+# this line sets some options
 sg.set_options(auto_size_buttons=True,
         margins=(0, 0),
         button_color=sg.COLOR_SYSTEM_DEFAULT)
 
+# this defines the layout of the GUI
+# has a menu and a graph
+# the graph is like a workspace where images can be shown and dragged around
 layout = [[sg.Menu(menu_def)],
          [sg.Graph(
              canvas_size=(W, H),
@@ -49,109 +101,77 @@ layout = [[sg.Menu(menu_def)],
              )] 
           ]
 
+# declare a window which creates the actual GUI from the layout
+# some of these parameters are just options that define how the GUI window should behave
 window = sg.Window("Image Processor", layout, location=(0, 0), keep_on_top=True, resizable=True, margins=(0, 0), finalize=True)
+# create a reference to the Graph
 graph = window["-GRAPH-"]
 
-pad = 10
-
-bar_x_i = 30
-bar_y_i = 10
-bar_x_f = 512 + 30 + pad
-bar_y_f = 30 
-
-square_x_i = 30
-square_y_i = 30 
-square_x_f = 512 + 30 + pad
-square_y_f = 512 + 30 + pad 
-
-image_x = 30 + pad / 2 
-image_y = 30 + pad / 2
-
-title_x = bar_x_i + pad/2
-title_y = bar_y_i + pad 
-
-close_x_i = bar_x_f - 20 
-close_y_i = bar_y_i + 2 
-close_x_f = bar_x_f - 4
-close_y_f = bar_y_f - 2
 
 
-bar = None
-title = None
-close = None
-square = None
-image = None
+tiles = []
+spawn_x = 30
+spawn_y = 10
+selected = None
 dragging = False
 
-
+# the event loop
 while True:
     event, values = window.read()
     match event:
         case "Import":
             file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
             if file:
-                img = Img(img_path=file, mode="Y")
-                pil = Image.open(file)
+                tiles.append(Tile(img_path=file, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles)))
 
-                if image:
-                    graph.delete_figure(image)
-                    graph.delete_figure(title)
-                    graph.delete_figure(close)
-                    graph.delete_figure(close_txt)
-                    graph.delete_figure(bar)
-                    graph.delete_figure(square)
-
-                img = Img(img_path=file, mode=pil.mode)
-                size = (int(img.width), int(img.height))
-
-                bar = graph.draw_rectangle((bar_x_i, bar_y_i), (bar_x_f, bar_y_f), fill_color="lightgray", line_color="gray")
-                title = graph.draw_text(os.path.basename(file), text_location=sg.TEXT_LOCATION_LEFT, location=(title_x, title_y), color="black", font=("Arial", 10))
-                close = graph.draw_rectangle((close_x_i, close_y_i), (close_x_f, close_y_f), fill_color="red", line_color="gray")
-                close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(close_x_i + pad/2 - 2, close_y_i + pad/2 + 3), color="white", font=("Arial", 12))
-                square = graph.draw_rectangle((square_x_i, square_y_i), (square_x_f, square_x_f), fill_color="lightgray", line_color="gray")
-                image = graph.draw_image(data=to_png_bytes(pil, size), location=(image_x, image_y))
-        case "Save":
-            if image:
-                save_path = sg.popup_get_file(
-                        "Save Image As",
-                        save_as=True,
-                        no_window=True,
-                        default_extension=".png",
-                        )
-                if save_path:
-                    img.save(save_path)
-                    sg.popup(f"Saved to:\n{save_path}")
+#        case "Save":
+#            if len(tiles) > 0:
+#                save_path = sg.popup_get_file(
+#                        "Save Image As",
+#                        save_as=True,
+#                        no_window=True,
+#                        default_extension=".png",
+#                        )
+#                if save_path:
+#                    tiles[0].save(save_path)
+                    #sg.popup(f"Saved to:\n{save_path}")
         case sg.WIN_CLOSED | "Exit":
             break
         case "-GRAPH-":
             mouse_x, mouse_y = values["-GRAPH-"]
-            if not dragging:
-                figure = graph.get_figures_at_location(values["-GRAPH-"])
-                if figure:
-                    if figure[-1] in (bar, title, square, image):
-                        dragging = True
-                        (top_left_x, top_left_y), _ = graph.get_bounding_box(bar)
-                        x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
-                    elif figure[-1] in (close, close_txt):
-                        graph.delete_figure(image)
-                        graph.delete_figure(title)
-                        graph.delete_figure(close)
-                        graph.delete_figure(close_txt)
-                        graph.delete_figure(bar)
-                        graph.delete_figure(square)
-            else:
-                graph.relocate_figure(bar,    mouse_x - x_off, mouse_y - y_off)
-                graph.relocate_figure(title,  mouse_x - x_off + pad/2, mouse_y - y_off + pad)
-                graph.relocate_figure(close,  mouse_x - x_off + 512 - 10, mouse_y - y_off + 2)
-                graph.relocate_figure(close_txt,  mouse_x - x_off + 512 - pad + 3, mouse_y - y_off + pad)
-                graph.relocate_figure(square, mouse_x - x_off, mouse_y - y_off + pad + 10)
-                graph.relocate_figure(image,  mouse_x - x_off + pad/2, mouse_y - y_off + pad + pad + pad/2)
+            if len(tiles) > 0:
+                if not dragging:
+                    figure = graph.get_figures_at_location(values["-GRAPH-"])
+                    if figure:
+                        for t in tiles:
+                            if figure[-1] in t.figures():
+                                selected = t
+                                break
+                        if figure[-1] not in (selected.close, selected.close_txt):
+                            for f in selected.figures():
+                                graph.bring_figure_to_front(f)
+                            dragging = True
+                            (top_left_x, top_left_y), _ = graph.get_bounding_box(selected.bar)
+                            x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
+                        else:
+                            for f in (selected.image, selected.title, selected.close, selected.close_txt, selected.bar, selected.square):
+                                graph.delete_figure(f)
+                            selected = None
+                else:
+                    if selected:
+                        graph.relocate_figure(selected.bar,        mouse_x - x_off,                                         mouse_y - y_off)
+                        graph.relocate_figure(selected.title,      mouse_x - x_off + selected.pad/2,                        mouse_y - y_off + selected.pad)
+                        graph.relocate_figure(selected.close,      mouse_x - x_off + selected.img.width - 10,               mouse_y - y_off + 2)
+                        graph.relocate_figure(selected.close_txt,  mouse_x - x_off + selected.img.width - selected.pad + 3, mouse_y - y_off + selected.pad)
+                        graph.relocate_figure(selected.square,     mouse_x - x_off,                                         mouse_y - y_off + selected.pad + 10)
+                        graph.relocate_figure(selected.image,      mouse_x - x_off + selected.pad/2,                        mouse_y - y_off + 2 * selected.pad + selected.pad/2)
         case "-GRAPH-+UP":
-            dragging = False
+            if selected:
+                dragging = False
         # processing methods
         case "Show Stats":
-            if image:
-                minimum, maximum, mean, var, std, snr = img.stats()
+            if len(tiles) > 0:
+                minimum, maximum, mean, var, std, snr = tiles.stats()
                 sg.popup(
                         f"Min: {np.round(minimum, 4)}\t  Max: {np.round(maximum, 4)}",
                         f"Mean: {np.round(mean, 4)}\tVariance: {np.round(var, 4)}",
@@ -160,8 +180,8 @@ while True:
                         title="Image Statistics"
                         )
         case "Show Histogram":
-            if image:
-                img.histogram(show=True)
+            if len(tiles) > 0:
+                tiles[0].histogram(show=True)
         case "Compare Two Images":
             sg.popup("Feature Not Available") 
         case "Linear Convolution w/ Window":
@@ -189,8 +209,6 @@ while True:
         case "Motion":
             sg.popup("Feature Not Available") 
         case "Defocus":
-            sg.popup("Feature Not Available") 
-        case "Documentation":
             sg.popup("Feature Not Available") 
 
 window.close()
