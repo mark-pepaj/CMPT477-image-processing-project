@@ -320,7 +320,7 @@ while True:
                 values = [round(i * 0.05, 2) for i in range(1, 101)]
                 layout = [
                         [sg.Text("Window size:"), sg.Spin(values, initial_value=1.0, key="n", readonly=True, size=(4, 1))],
-                        [sg.Button("OK"), sg.Button("Cancel")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -332,6 +332,36 @@ while True:
             else:
                 sg.popup("No Image Selected") 
         case "Laplace 1":
+            if selected:
+                layout = [
+                        [sg.Text("Laplace 1 Parameters")],
+                        [sg.Radio("Upward", group_id="DIRECTION_GROUP", default="Upward", key="Direction"), sg.Radio("Downward", group_id="DIRECTION_GROUP", key="Direction")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default="Frequency", key="Mode"), sg.Radio("Spatial", group_id="MODE_GROUP", key="Mode")],
+                        [sg.Radio("True", group_id="ADD_MEAN_GROUP", default="True", key="Add Mean"), sg.Radio("False", group_id="ADD_MEAN_GROUP", key="Add Mean")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                direction = vals["Direction"] if event == "Ok" else None
+                dircetion = "upward" if direction is True else "downward"
+                add_mean = vals["Add Mean"] if event == "Ok" else None
+                mode = vals["Mode"] if event == "Ok" else None
+                mode = "frequency" if mode is True else "spatial"
+
+                #direction = "upward"
+                #add_mean  = False 
+                #mode      = "frequency" 
+
+
+                filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
+                filtered_img = selected.img.laplacian1(mode="frequency")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace1"))
+            else:
+                sg.popup("No Image Selected") 
+
+
             pass
         case "Laplace 2":
             pass
