@@ -18,6 +18,21 @@ def to_png_bytes(img, size=None):
     return buf.getvalue()
 
 
+def kernel_popup(window_size=3):
+    layout = [[sg.Input("0", key=(i, j), size=(6, 1)) for j in range(window_size)] for i in range(window_size)]
+    layout.append([sg.Button("OK"), sg.Button("Cancel")])
+    win = sg.Window(f"{window_size}x{window_size} Kernel", layout, keep_on_top=True, modal=True)
+    event, vals = win.read()
+    win.close()
+    if event != "OK":
+        return None
+    try:
+        return np.array([[float(vals[(i, j)]) for j in range(window_size)] for i in range(window_size)])
+    except ValueError:
+        sg.popup_error("Every box must be a number", keep_on_top=True)
+        return None 
+
+
 class Tile:
     def __init__(self, img_path=None, img:"Img"=None, x=30, y=10, name=None):
         if img is None and img_path is not None:
@@ -85,33 +100,6 @@ class Tile:
         graph.relocate_figure(self.image,     x + self.pad/2,                    y + 2 * self.pad + self.pad/2)
 
 
-def window_size_popup():
-    layout = [
-            [sg.Text("Window size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="n", readonly=True, size=(4, 1))],
-            [sg.Button("OK"), sg.Button("Cancel")],
-            ]
-    win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
-    event, vals = win.read()
-    win.close()
-    return int(vals["n"]) if event == "OK" else None
-
-
-def kernel_popup(window_size=3):
-    layout = [[sg.Input("0", key=(i, j), size=(6, 1)) for j in range(window_size)] for i in range(window_size)]
-    layout.append([sg.Button("OK"), sg.Button("Cancel")])
-    win = sg.Window(f"{window_size}x{window_size} Kernel", layout, keep_on_top=True, modal=True)
-    event, vals = win.read()
-    win.close()
-    if event != "OK":
-        return None
-    try:
-        return np.array([[float(vals[(i, j)]) for j in range(window_size)] for i in range(window_size)])
-    except ValueError:
-        sg.popup_error("Every box must be a number", keep_on_top=True)
-        return None 
-
-
-
 # set the theme of the GUI
 sg.theme("LightGrey1")
 
@@ -125,6 +113,7 @@ menu_def = [
         ['File', ['Import', 'Save', 'Exit']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
+        ['Edge Detection', ['Unsharp Masking', 'Laplace 1', 'Laplace 2', 'Sobel', 'Prewitt']],
         ['Noise', ['Additive', ['Gaussian'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', [], 'Periodic', []]],
         ['Blur', ['Gaussian', 'Motion', 'Defocus']],
         ]
@@ -326,4 +315,28 @@ while True:
                 tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
             else:
                 sg.popup("No Image Selected") 
+        case "Unsharp Masking":
+            if selected:
+                values = [round(i * 0.05, 2) for i in range(1, 101)]
+                layout = [
+                        [sg.Text("Window size:"), sg.Spin(values, initial_value=1.0, key="n", readonly=True, size=(4, 1))],
+                        [sg.Button("OK"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                k = int(vals["n"]) if event == "OK" else None
+                if k:
+                    filtered_img = selected.img.unsharp_mask(k=k)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_unsharp_mask"))
+            else:
+                sg.popup("No Image Selected") 
+        case "Laplace 1":
+            pass
+        case "Laplace 2":
+            pass
+        case "Sobel":
+            pass
+        case "Prewitt":
+            pass
 window.close()

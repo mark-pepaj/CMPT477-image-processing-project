@@ -813,14 +813,14 @@ class Img:
 
     # function to apply blur
     # takes optional parameters for each of the modes
-    def apply_blur(self, window_size, std=1, mode="gaussian"):
-        match mode:
+    def apply_blur(self, window_size=3, std=1, length=3, angle=90, radius=3, blur="gaussian"):
+        match blur:
             case "gaussian":
                 return self.gaussian_blur(window_size=window_size, std=std)
             case "motion":
-                pass
+                return self.uniform_linear_motion_blur(length=length, angle=angle)
             case "defocus":
-                pass
+                return self.uniform_optical_defocus_blur(radius=radius)
     
 
     def wiener(self, sigma=1, alpha=1e-3, length=3, angle=90, radius=3, blur="gaussian"):
@@ -986,7 +986,7 @@ class Img:
 
 
     # this function applies unsharp masking and takes as arguments the image, the coefficient, k, and the size of the local window
-    def unsharp_mask(self, k=1.0, mode="spatial"):
+    def unsharp_mask(self, k=1.0, mode="frequency"):
         # linear convolution with this window (taken from the lecture slides)
         W = np.array([
             [-k/9, -k/9, -k/9],
