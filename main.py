@@ -19,7 +19,7 @@ def to_png_bytes(img, size=None):
 
 
 class Tile:
-    def __init__(self, img_path=None, img:"Img"=None, x=30, y=10):
+    def __init__(self, img_path=None, img:"Img"=None, x=30, y=10, name=None):
         if img is None and img_path is not None:
             self.pil = Image.open(img_path)
             self.img = Img(img_path=img_path, mode=self.pil.mode)
@@ -54,8 +54,12 @@ class Tile:
         self.close_y_f = self.bar_y_f - 2        
 
         self.bar = graph.draw_rectangle((self.bar_x_i, self.bar_y_i), (self.bar_x_f, self.bar_y_f), fill_color="lightgray", line_color="gray")
-        filename = os.path.basename(img_path) if img_path else "Untitled"
-        self.title = graph.draw_text(filename, text_location=sg.TEXT_LOCATION_LEFT, location=(self.title_x, self.title_y), color="black", font=("Arial", 10))
+        if img_path:
+            self.filename = os.path.basename(img_path)
+        elif name:
+            self.filename = name
+
+        self.title = graph.draw_text(self.filename, text_location=sg.TEXT_LOCATION_LEFT, location=(self.title_x, self.title_y), color="black", font=("Arial", 10))
         self.close = graph.draw_rectangle((self.close_x_i, self.close_y_i), (self.close_x_f, self.close_y_f), fill_color="red", line_color="gray")
         self.close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(self.close_x_i + self.pad/2 - 2, self.close_y_i + self.pad/2 + 3), color="white", font=("Arial", 12))
         self.square = graph.draw_rectangle((self.square_x_i, self.square_y_i), (self.square_x_f, self.square_y_f), fill_color="lightgray", line_color="gray")
@@ -79,6 +83,32 @@ class Tile:
         graph.relocate_figure(self.close_txt, x + self.img.width - self.pad + 3, y + self.pad)
         graph.relocate_figure(self.square,    x,                                 y + self.pad + 10)
         graph.relocate_figure(self.image,     x + self.pad/2,                    y + 2 * self.pad + self.pad/2)
+
+
+def window_size_popup():
+    layout = [
+            [sg.Text("Window size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="n", readonly=True, size=(4, 1))],
+            [sg.Button("OK"), sg.Button("Cancel")],
+            ]
+    win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+    event, vals = win.read()
+    win.close()
+    return int(vals["n"]) if event == "OK" else None
+
+
+def kernel_popup(window_size=3):
+    layout = [[sg.Input("0", key=(i, j), size=(6, 1)) for j in range(window_size)] for i in range(window_size)]
+    layout.append([sg.Button("OK"), sg.Button("Cancel")])
+    win = sg.Window(f"{window_size}x{window_size} Kernel", layout, keep_on_top=True, modal=True)
+    event, vals = win.read()
+    win.close()
+    if event != "OK":
+        return None
+    try:
+        return np.array([[float(vals[(i, j)]) for j in range(window_size)] for i in range(window_size)])
+    except ValueError:
+        sg.popup_error("Every box must be a number", keep_on_top=True)
+        return None 
 
 
 
@@ -129,8 +159,6 @@ window = sg.Window("Image Processor", layout, location=(0, 0), keep_on_top=True,
 # create a reference to the Graph
 graph = window["-GRAPH-"]
 
-
-
 tiles = []
 spawn_x = 30
 spawn_y = 10
@@ -146,17 +174,22 @@ while True:
             if file:
                 selected = Tile(img_path=file, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles))
                 tiles.append(selected)
-
-#        case "Save":
-#            if len(tiles) > 0:
-#                save_path = sg.popup_get_file(
-#                        "Save Image As",
-#                        save_as=True,
-#                        no_window=True,
-#                        default_extension=".png",
-#                        )
-#                if save_path:
-#                    tiles[0].save(save_path)
+            for t in tiles:
+                graph.TKCanvas.itemconfig(t.square, fill="gray", outline="black")
+                graph.TKCanvas.itemconfig(t.bar,    fill="gray", outline="black")
+            if selected:
+                graph.TKCanvas.itemconfig(selected.bar, fill="lightgray", outline="gray")
+                graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+        case "Save":
+            if selected:
+                save_path = sg.popup_get_file(
+                        "Save Image As",
+                        save_as=True,
+                        no_window=True,
+                        default_extension=".png",
+                        )
+                if save_path:
+                    selected.img.save(save_path)
                     #sg.popup(f"Saved to:\n{save_path}")
         case sg.WIN_CLOSED | "Exit":
             break
@@ -172,6 +205,14 @@ while True:
                                 break
                         if figure[-1] not in (selected.close, selected.close_txt):
                             selected.to_front()
+
+                            for t in tiles:
+                                graph.TKCanvas.itemconfig(t.square, fill="gray", outline="black")
+                                graph.TKCanvas.itemconfig(t.bar,    fill="gray", outline="black")
+
+                            graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+
                             dragging = True
                             (top_left_x, top_left_y), _ = graph.get_bounding_box(selected.bar)
                             x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
@@ -197,40 +238,92 @@ while True:
                         )
         case "Show Histogram":
             if selected:
-                selected.histogram(show=True)
+                selected.img.histogram(show=True)
+            else:
+                sg.popup("No Image Selected")
         case "Compare Two Images":
             sg.popup("Feature Not Available") 
         case "Linear Convolution w/ Window":
-            #if selected:
-            #    tiles.append(selected.img.linear_convolution_with_window())
-            sg.popup("Feature Not Available") 
-        case "Mean Filter":
+            window_size = window_size_popup()
+            if window_size:
+                W = kernel_popup(window_size=window_size)
+
             if selected:
-                filtered_img = selected.img.mean_filter(window_size=3)
-                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles)))
+                filtered_img = selected.img.linear_convolution_with_window(W)
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+            else:
+                sg.popup("No Image Selected") 
+        case "Mean Filter":
+            window_size = window_size_popup()
+            if selected:
+                filtered_img = selected.img.mean_filter(window_size=window_size)
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_mean_filter"))
             else:
                 sg.popup("No Image Selected") 
         case "Smart Mean (Gaussian Filter)":
+            # need to enter window size and sigma
             sg.popup("Feature Not Available") 
         case "Differential Rank Impulse Detector (DRID)":
-            sg.popup("Feature Not Available") 
+            # need to enter r, s, filtering mode, iterations,
+            # window_size, and optional kernel if linear
+            # convolution filtering was chosen
+            if selected:
+                filtered_img = selected.img.drid()
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid"))
+            else:
+                sg.popup("No Image Selected") 
         case "Rank Order (EV)":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.rank_order_EV()
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_EV"))
+            else:
+                sg.popup("No Image Selected") 
         case "Rank Order (ER)":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.rank_order_ER()
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_ER"))
+            else:
+                sg.popup("No Image Selected") 
         case "Wiener":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.wiener()
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_wiener"))
+            else:
+                sg.popup("No Image Selected") 
         case "Gaussian":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.apply_noise(noise="gaussian")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_blur"))
+            else:
+                sg.popup("No Image Selected") 
         case "Salt and Pepper":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.apply_noise(noise="salt and pepper")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_s&p_impulse"))
+            else:
+                sg.popup("No Image Selected") 
         case "Bipolar":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.apply_noise(noise="bipolar")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_bipolar"))
+            else:
+                sg.popup("No Image Selected") 
         case "Random":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.apply_noise(noise="random")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
+            else:
+                sg.popup("No Image Selected") 
         case "Motion":
-            sg.popup("Feature Not Available") 
+            if selected:
+                filtered_img = selected.img.apply_blur(blur="motion")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_motion_blur"))
+            else:
+                sg.popup("No Image Selected") 
         case "Defocus":
-            sg.popup("Feature Not Available") 
-
+            if selected:
+                filtered_img = selected.img.apply_blur(blur="defocus")
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
+            else:
+                sg.popup("No Image Selected") 
 window.close()
