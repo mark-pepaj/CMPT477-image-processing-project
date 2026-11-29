@@ -404,17 +404,11 @@ class Img:
     
 
     # applies different types of noise to an image and returns a noisy image as an Img object
-    def apply_noise(self, mean=None, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, noise="gaussian"):
+    def apply_noise(self, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, noise="gaussian"):
         match noise:
             case "gaussian":
-                if mean is None:
-                    mean = self.mean()
-                    
-                match self.mode:
-                    case "RGB":
-                        sigma = self.rgb2luma().std()[0]
-                    case _:
-                        sigma = self.std()[0]
+                mean = self.mean()
+                sigma = self.rgb2luma().std()[0] if self.mode == "RGB" else self.std()[0]
                 sigma *= std_factor
 
                 noisy_img = self.img.copy()
@@ -568,8 +562,8 @@ class Img:
 
 
     def rank_order_ER(self, window_size=3, ER=4):
-        if ER <= 0 or ER > 4:
-            ER = 4
+        if ER <= 0 or ER > (window_size**2 // 2):
+            ER = window_size**2 // 2
 
         filtered_img = self.img.copy()
         img = self.pad(pad_width=window_size//2, return_object=False)
