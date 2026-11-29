@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from Img import Img
 
 
-# generated using Claude
+# this function was generated using Claude
 # this function takes an image file and gets the png bytes that PySimpleGUI needs to display the image
 def to_png_bytes(img, size=None):
     if size:
@@ -16,6 +16,19 @@ def to_png_bytes(img, size=None):
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def window_size_popup():
+    layout = [
+        [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="n", readonly=True, size=(4, 1))],
+        [sg.Button("OK"), sg.Button("Cancel")],
+        ]
+    win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+    event, vals = win.read()
+    win.close()
+    return int(vals["n"]) if event == "OK" else None
+
+
 
 
 def kernel_popup(window_size=3):
@@ -113,9 +126,10 @@ menu_def = [
         ['File', ['Import', 'Save', 'Exit']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
-        ['Edge Detection', ['Unsharp Masking', 'Laplace 1', 'Laplace 2', 'Sobel', 'Prewitt']],
-        ['Noise', ['Additive', ['Gaussian'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', [], 'Periodic', []]],
-        ['Blur', ['Gaussian', 'Motion', 'Defocus']],
+        ['Sharpening', ['Unsharp Masking']],
+        ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Sobel', 'Prewitt']],
+        ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', [], 'Periodic', []]],
+        ['Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
         ]
 
 
@@ -217,17 +231,60 @@ while True:
         # processing methods
         case "Show Stats":
             if selected:
-                minimum, maximum, mean, var, std, snr = selected.stats()
-                sg.popup(
-                        f"Min: {np.round(minimum, 4)}\t  Max: {np.round(maximum, 4)}",
-                        f"Mean: {np.round(mean, 4)}\tVariance: {np.round(var, 4)}",
-                        f"Standard Deviation: {np.round(std, 4)}",
-                        f"SNR:                {np.round(snr, 4)}",
-                        title="Image Statistics"
-                        )
+                def stat_lines(img):
+                            height, width, channels, minimum, maximum, mean, var, std, snr = img.stats()
+                            return {
+                                "-SIZE-": f"Size: {height} x {width}",
+                                "-CH-":   f"Channel(s): {channels}",
+                                "-MIN-":  f"Min: {np.round(minimum, 4)}",
+                                "-MAX-":  f"Max: {np.round(maximum, 4)}",
+                                "-MEAN-": f"Mean: {np.round(mean, 4)}",
+                                "-VAR-":  f"Variance: {np.round(var, 4)}",
+                                "-STD-":  f"Standard Deviation: {np.round(std, 4)}",
+                                "-SNR-":  f"SNR: {np.round(snr, 4)}",
+                            }
+                is_rgb = selected.img.mode == "RGB"
+                lines = stat_lines(selected.img.rgb2luma()) if is_rgb else stat_lines(selected.img)
+
+                layout = [
+                    [sg.Radio("L",   group_id="MODE_GROUP", default=True, key="-L-",     enable_events=True),
+                     sg.Radio("RGB", group_id="MODE_GROUP",               key="-RGB-",   enable_events=True, disabled=not is_rgb)],
+                    *[[sg.Text(text, key=key, size=(60, 1))] for key, text in lines.items()],
+                    [sg.Button("Ok")],
+                ]
+
+                win = sg.Window("Image Statistics", layout, keep_on_top=True, modal=True)
+                while True:
+                    event, vals = win.read()
+                    if event in (sg.WIN_CLOSED, "Ok"):
+                        break
+                    if event in ("-RGB-", "-L-"):
+                        img = selected.img.rgb2luma() if vals["-L-"] else selected.img
+                        for key, text in stat_lines(img).items():
+                            win[key].update(text) 
+                win.close()
+            else:
+                sg.popup("No Image Selected")
         case "Show Histogram":
             if selected:
-                selected.img.histogram(show=True)
+
+                is_rgb = selected.img.mode == "RGB"
+
+                layout = [
+                        [sg.Text("Mode:")],
+                        [sg.Radio("L",   group_id="MODE_GROUP", default="True", key="-MODE-"),
+                         sg.Radio("RGB", group_id="MODE_GROUP",                 key="-MODE-", disabled=not is_rgb)],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Select Mode", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-MODE-"] and is_rgb:
+                        selected.img.rgb2luma().histogram(show=True)
+                    else:
+                        selected.img.histogram(show=True)
             else:
                 sg.popup("No Image Selected")
         case "Compare Two Images":
@@ -279,7 +336,7 @@ while True:
                 tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_wiener"))
             else:
                 sg.popup("No Image Selected") 
-        case "Gaussian":
+        case "Gaussian::noise":
             if selected:
                 filtered_img = selected.img.apply_noise(noise="gaussian")
                 tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_blur"))
@@ -303,16 +360,90 @@ while True:
                 tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
             else:
                 sg.popup("No Image Selected") 
+        case "Gaussian::blur":
+            if selected:
+                std = 1
+                mode = "frequency"
+                values = [round(i * 0.05, 2) for i in range(1, 101)]
+
+                layout = [
+                        [sg.Text("Sigma"), sg.Spin(values, initial_value=1.0, key="-SIGMA-", readonly=True, size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
+
+                    std = int(vals["-SIGMA-"])
+
+                    filtered_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_gaussian_blur"))
+            else:
+                sg.popup("No Image Selected") 
         case "Motion":
             if selected:
-                filtered_img = selected.img.apply_blur(blur="motion")
-                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_motion_blur"))
+                length = 3
+                angle = 90
+                mode = "frequency"
+                layout = [
+                        [sg.Text("Length:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-LENGTH-", readonly=True, size=(4, 1))],
+                        [sg.Text("Angle:"), sg.Spin(list(range(0, 360, 5)), initial_value=90, key="-ANGLE-", readonly=True, size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Motion Blur Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
+
+                    length = int(vals["-LENGTH-"])
+                    angle = int(vals["-ANGLE-"])
+
+                    filtered_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_motion_blur"))
             else:
                 sg.popup("No Image Selected") 
         case "Defocus":
             if selected:
-                filtered_img = selected.img.apply_blur(blur="defocus")
-                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
+                radius = 3
+                mode = "frequency"
+                layout = [
+                        [sg.Text("Radius:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-RADIUS-", readonly=True, size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Defocus Blur Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
+
+                    radius = int(vals["-RADIUS-"])
+
+                    filtered_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
             else:
                 sg.popup("No Image Selected") 
         case "Unsharp Masking":
@@ -334,39 +465,154 @@ while True:
         case "Laplace 1":
             if selected:
                 layout = [
-                        [sg.Text("Laplace 1 Parameters")],
-                        [sg.Radio("Upward", group_id="DIRECTION_GROUP", default="Upward", key="Direction"), sg.Radio("Downward", group_id="DIRECTION_GROUP", key="Direction")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP", default="Frequency", key="Mode"), sg.Radio("Spatial", group_id="MODE_GROUP", key="Mode")],
-                        [sg.Radio("True", group_id="ADD_MEAN_GROUP", default="True", key="Add Mean"), sg.Radio("False", group_id="ADD_MEAN_GROUP", key="Add Mean")],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Downward",  group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")],
+                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
+
                 win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
-                direction = vals["Direction"] if event == "Ok" else None
-                dircetion = "upward" if direction is True else "downward"
-                add_mean = vals["Add Mean"] if event == "Ok" else None
-                mode = vals["Mode"] if event == "Ok" else None
-                mode = "frequency" if mode is True else "spatial"
+                if event == "Ok":
+                    if vals["-DIRECTION-"]:
+                        direction = "upward"
+                    else:
+                        direction = "downward"
 
-                #direction = "upward"
-                #add_mean  = False 
-                #mode      = "frequency" 
+                    if vals["-ADD MEAN-"]:
+                        add_mean = True
+                    else:
+                        add_mean = False
 
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
 
-                filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
-                filtered_img = selected.img.laplacian1(mode="frequency")
-                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace1"))
+                    filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace1_{direction}"))
             else:
                 sg.popup("No Image Selected") 
-
-
-            pass
         case "Laplace 2":
-            pass
+            if selected:
+                layout = [
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Downward",  group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")],
+                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Laplace 2 Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-DIRECTION-"]:
+                        direction = "upward"
+                    else:
+                        direction = "downward"
+
+                    if vals["-ADD MEAN-"]:
+                        add_mean = True
+                    else:
+                        add_mean = False
+
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
+
+                    filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace2_{direction}"))
+            else:
+                sg.popup("No Image Selected") 
         case "Sobel":
-            pass
+            if selected:
+                layout = [
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")], 
+                        [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Sobel Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-DIRECTION-"]:
+                        direction = "horizontal"
+                    else:
+                        direction = "vertical"
+
+                    if vals["-ADD MEAN-"]:
+                        add_mean = True
+                    else:
+                        add_mean = False
+
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
+
+                    filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_sobel_{direction}"))
+            else:
+                sg.popup("No Image Selected") 
         case "Prewitt":
-            pass
+            if selected:
+                layout = [
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")], 
+                        [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Prewitt Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-DIRECTION-"]:
+                        direction = "horizontal"
+                    else:
+                        direction = "vertical"
+
+                    if vals["-ADD MEAN-"]:
+                        add_mean = True
+                    else:
+                        add_mean = False
+
+                    if vals["-MODE-"]:
+                        mode = "frequency"
+                    else:
+                        mode = "spatial"
+
+                    filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_prewitt_{direction}"))
+            else:
+                sg.popup("No Image Selected") 
 window.close()
