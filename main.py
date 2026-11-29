@@ -306,19 +306,18 @@ while True:
                     window_size = int(vals["-WSIZE-"])
                     channel = "L" if vals["-CHANNEL-"] else "RGB"
 
-                if window_size:
-                    W = kernel_popup(window_size=window_size)
-
-                    if W:
-                        if channel == "L":
-                            if is_rgb:
-                                filtered_img = selected.img.rgb2luma().linear_convolution_with_window(W).luma2rgb()
+                    if window_size:
+                        W = kernel_popup(window_size=window_size)
+                        if W:
+                            if channel == "L":
+                                if is_rgb:
+                                    filtered_img = selected.img.rgb2luma().linear_convolution_with_window(W).luma2rgb()
+                                else:
+                                    filtered_img = selected.img.linear_convolution_with_window(W)
                             else:
                                 filtered_img = selected.img.linear_convolution_with_window(W)
-                        else:
-                            filtered_img = selected.img.linear_convolution_with_window(W)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
-                    select(tiles)
+                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                        select(tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Mean Filter":
@@ -351,11 +350,44 @@ while True:
             else:
                 sg.popup("No Image Selected") 
         case "Smart Mean (Gaussian Filter)":
-            # need to enter window size and sigma
-            pass
-#            if selected:
-#            else:
-#                sg.popup("No Image Selected") 
+            if selected:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",            group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",          group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Text("Sigma"),        sg.Input(default_text=1, key="-SIGMA-", size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Button("OK"), sg.Button("Cancel")],
+                        ]
+                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        sigma = float(vals["-SIGMA-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().gaussian_mean(window_size=window_size, std=sigma, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
+                    else:
+                        filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                    select(tiles)
+            else:
+                sg.popup("No Image Selected") 
+
         case "Differential Rank Impulse Detector (DRID)":
             if selected:
                 is_rgb = selected.img.mode == "RGB"
