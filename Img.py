@@ -196,7 +196,7 @@ class Img:
             print(f"standard-deviation: {std[-1]:.4f}")
             print(f"signal-noise ratio: {snr[-1]:.4f}")
         
-        return minimum, maximum, mean, var, std, snr
+        return self.height, self.width, self.channels, minimum, maximum, mean, var, std, snr
 
 
     # convert an RGB image to YUV
@@ -813,17 +813,18 @@ class Img:
 
     # function to apply blur
     # takes optional parameters for each of the modes
-    def apply_blur(self, window_size=3, std=1, length=3, angle=90, radius=3, blur="gaussian"):
+    def apply_blur(self, window_size=3, std=1, length=3, angle=90, radius=3, blur="gaussian", mode="frequency"):
         match blur:
             case "gaussian":
-                return self.gaussian_blur(window_size=window_size, std=std)
+                return self.gaussian_blur(std=std, mode=mode)
             case "motion":
-                return self.uniform_linear_motion_blur(length=length, angle=angle)
+                return self.uniform_linear_motion_blur(length=length, angle=angle, mode=mode)
             case "defocus":
-                return self.uniform_optical_defocus_blur(radius=radius)
+                return self.uniform_optical_defocus_blur(radius=radius, mode=mode)
     
 
     def wiener(self, sigma=1, alpha=1e-3, length=3, angle=90, radius=3, blur="gaussian"):
+        assert blur in ("gaussian", "motion", "defocus"), "wiener() expects blur in ('gaussian', 'motion', 'defocus')"
         match blur:
             case "gaussian":
                 W = self.gaussian_kernel(std=sigma)
@@ -833,14 +834,16 @@ class Img:
                 W = self.uniform_optical_defocus_kernel(radius=radius)
 
         filtered_img = np.zeros(self.img.shape, dtype=float)
+        rank_order_img = self.rank_order_EV(EV_scaler=2.5).img
+        var = self.variance()
+
         for k in range(self.channels):
             H = self.spatial_to_frequency(W, pad_height=self.height, pad_width=self.width)
             H_conj = np.conj(H)
-            G = np.fft.fft2(self.img[:, :, k])
-                
-            K = Img(img=self.img - self.rank_order_EV(EV_scaler=2.5).img, mode=self.mode).variance() / self.variance()
+            G = np.fft.fft2(self.img[:, :, k].squeeze())
             
-            filtered_img[:, :, k] = np.fft.ifft2((H_conj / (np.abs(H**2) + alpha *K)) * G).real
+            K = Img(img=self.img[:, :, k].squeeze() - rank_order_img[:, :, k].squeeze(), mode="L").variance() / var[k].squeeze()
+            filtered_img[:, :, k] = np.fft.ifft2((H_conj / (np.abs(H**2) + alpha * K)) * G).real
 
         filtered_img = Img(img=filtered_img, mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
@@ -850,7 +853,7 @@ class Img:
     # laplace1 edge detection
     # upward/downward, can add mean if desired
     # works in spatial and frequency, frequency is faster so its default
-    def laplacian1(self, direction="upward", add_mean=False, mode="spatial"):
+    def laplacian1(self, direction="upward", add_mean=False, mode="frequency"):
         if direction == "upward":
             W = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]])
         else:
