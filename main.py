@@ -20,11 +20,11 @@ def to_png_bytes(img, size=None):
 
 def kernel_popup(window_size=3):
     layout = [[sg.Input("0", key=(i, j), size=(6, 1)) for j in range(window_size)] for i in range(window_size)]
-    layout.append([sg.Button("OK"), sg.Button("Cancel")])
+    layout.append([sg.Button("Ok"), sg.Button("Cancel")])
     win = sg.Window(f"{window_size}x{window_size} Kernel", layout, keep_on_top=True, modal=True)
     event, vals = win.read()
     win.close()
-    if event != "OK":
+    if event != "Ok":
         return None
     try:
         return np.array([[float(vals[(i, j)]) for j in range(window_size)] for i in range(window_size)])
@@ -33,12 +33,13 @@ def kernel_popup(window_size=3):
         return None 
 
 
-def select(tiles):
+def select(selected:"Tile"=None, tiles=[]):
     for t in tiles:
         graph.TKCanvas.itemconfig(t.square, fill="gray", outline="black")
         graph.TKCanvas.itemconfig(t.bar,    fill="gray", outline="black")
 
-    selected = tiles[-1]
+    if selected is None:
+        selected = tiles[-1]
     graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
     graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
 
@@ -284,10 +285,74 @@ while True:
             else:
                 sg.popup("No Image Selected")
         case "Compare Two Images":
-            pass
-            #if len(tiles) >= 2:
-            #else:
-            #    sg.popup("Two Images Needed to Compare") 
+            if len(tiles) >= 2:
+                if selected:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event != "-GRAPH-":
+                            continue
+
+                        figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                        if not figure:
+                            break
+                        for t in tiles:
+                            if figure[-1] in t.figures():
+                                selected2 = t
+                                break
+                        if selected2 is not None:
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+
+                            is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                            layout = [
+                                    [sg.Text("Channel(s):")],
+                                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                                    [sg.Button("Ok"), sg.Button("Cancel")],
+                                    ]
+                            win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                            event, vals = win.read()
+                            win.close()
+
+                            if event == "Ok":
+                                channel = "L" if vals["-CHANNEL-"] else "RGB"
+                                if channel == "L":
+                                    if is_rgb:
+                                        mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma())
+                                    else:
+                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+                                else:
+                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+
+                                layout = [
+                                        [sg.Text(f"MSE:  {np.round(mse,  4)}")],
+                                        [sg.Text(f"RMSE: {np.round(rmse, 4)}")],
+                                        [sg.Text(f"PSNR: {np.round(psnr, 4)}")],
+                                        [sg.Button("Ok")],
+                                        ]
+                            win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
+                            while True:
+                                event, vals = win.read()
+                                if event in (sg.WIN_CLOSED, "Ok"):
+                                    break
+                            win.close()
+
+                            graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightgray", outline="gray")
+                            break
+                else:
+                    sg.popup("Select an Image First") 
+            else:
+                sg.popup("Two Images Needed to Compare") 
         case "Linear Convolution w/ Window":
             if selected:
                 is_rgb = selected.img.mode == "RGB"
@@ -296,9 +361,9 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
-                        [sg.Button("OK"), sg.Button("Cancel")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Linear Convolution Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
                 
@@ -308,7 +373,7 @@ while True:
 
                     if window_size:
                         W = kernel_popup(window_size=window_size)
-                        if W:
+                        if W is not None:
                             if channel == "L":
                                 if is_rgb:
                                     filtered_img = selected.img.rgb2luma().linear_convolution_with_window(W).luma2rgb()
@@ -317,7 +382,7 @@ while True:
                             else:
                                 filtered_img = selected.img.linear_convolution_with_window(W)
                         tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
-                        select(tiles)
+                        select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Mean Filter":
@@ -328,9 +393,9 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
-                        [sg.Button("OK"), sg.Button("Cancel")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Mean Filter Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
                 
@@ -346,7 +411,7 @@ while True:
                     else:
                         filtered_img = selected.img.mean_filter(window_size=window_size)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_mean_filter"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Smart Mean (Gaussian Filter)":
@@ -361,9 +426,9 @@ while True:
                         [sg.Text("Mode:")],
                         [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
                          sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
-                        [sg.Button("OK"), sg.Button("Cancel")],
+                        [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Smart Mean Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
                 
@@ -384,7 +449,7 @@ while True:
                     else:
                         filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
 
@@ -420,7 +485,7 @@ while True:
                     else:
                         filtered_img = selected.img.drid(window_size=window_size, r=r, s=s, iterations=iterations)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Rank Order (EV)":
@@ -438,7 +503,7 @@ while True:
                         [sg.Text("EV Scaler:"),   sg.Input(default_text=1, key="-SCALER-", size=(4, 1))],
                         [sg.Button("Ok"),         sg.Button("Cancel")],
                         ]
-                win = sg.Window("Gaussian Noise Parameters", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Rank Order (EV) Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
@@ -461,7 +526,7 @@ while True:
                     else:
                         filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_EV"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Rank Order (ER)":
@@ -475,7 +540,7 @@ while True:
                         [sg.Text("ER:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))],
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Gaussian Noise Parameters", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Rank Order (ER) Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
@@ -492,7 +557,7 @@ while True:
                     else:
                         filtered_img = selected.img.rank_order_ER(window_size=window_size, ER=ER)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_ER"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Wiener":
@@ -556,7 +621,7 @@ while True:
                         filtered_img = selected.img.wiener(**params)
 
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_wiener"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected")
         case "Gaussian::noise":
@@ -589,7 +654,7 @@ while True:
                         filtered_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
 
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_noise"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Salt and Pepper":
@@ -602,7 +667,7 @@ while True:
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Salt and Pepper Parameters", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Salt & Pepper Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
@@ -622,7 +687,7 @@ while True:
                         filtered_img = selected.img.apply_noise(p=p, noise="salt and pepper")
 
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_s&p_impulse"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Bipolar":
@@ -637,7 +702,7 @@ while True:
                          sg.Text("n2"), sg.Input(default_text=255, key="-N2-", size=(4, 1))],
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Bipolar Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
@@ -658,10 +723,8 @@ while True:
                     else:
                         filtered_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
 
-
-                    filtered_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_bipolar"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Random":
@@ -676,7 +739,7 @@ while True:
                          sg.Text("Max"), sg.Input(default_text=255, key="-MAX-", size=(4, 1))],
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
-                win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Random Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
@@ -697,7 +760,7 @@ while True:
                     else:
                         filtered_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Gaussian::blur":
@@ -720,7 +783,7 @@ while True:
 
                 if event == "Ok":
                     mode = "frequency" if vals["-MODE-"] else "spatial"
-                    std = int(vals["-SIGMA-"])
+                    std = float(vals["-SIGMA-"])
                     channel = "L" if vals["-CHANNEL-"] else "RGB"
 
                     if channel == "L":
@@ -731,7 +794,7 @@ while True:
                     else:
                         filtered_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_gaussian_blur"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Motion":
@@ -766,7 +829,7 @@ while True:
                     else:
                         filtered_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_motion_blur"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Defocus":
@@ -799,7 +862,7 @@ while True:
                     else:
                         filtered_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Unsharp Masking":
@@ -828,7 +891,7 @@ while True:
                     else:
                         filtered_img = selected.img.unsharp_mask(k=k)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_unsharp_mask"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Laplace 1":
@@ -850,7 +913,7 @@ while True:
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
 
-                win = sg.Window("Window Size", layout, keep_on_top=True, modal=True)
+                win = sg.Window("Laplce 1 Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
                 win.close()
 
@@ -868,7 +931,7 @@ while True:
                     else:
                         filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace1_{direction}"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Laplace 2":
@@ -907,7 +970,7 @@ while True:
                     else:
                         filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace2_{direction}"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Sobel":
@@ -946,7 +1009,7 @@ while True:
                     else:
                         filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_sobel_{direction}"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
         case "Prewitt":
@@ -986,7 +1049,7 @@ while True:
                     else:
                         filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_prewitt_{direction}"))
-                    select(tiles)
+                    select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
 window.close()
