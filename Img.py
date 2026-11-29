@@ -137,14 +137,19 @@ class Img:
     
         mse = self.MSE(comparison_img)
         rmse = mse**0.5
-        psnr = 20 * np.log10(255 / rmse)
+        psnr = np.zeros(self.channels)
+        for k in range(self.channels):
+            if rmse[k] == 0:
+                psnr[k] = float("inf")
+            else:
+                psnr[k] = 20 * np.log10(255 / rmse[k])
         
-        if "MSE" in stats:
-            print(f"MSE:  {mse}")
-        if "RMSE" in stats:
-            print(f"RMSE: {rmse}")
-        if "PSNR" in stats:
-            print(f"PSNR: {psnr}")
+        #if "MSE" in stats:
+        #    print(f"MSE:  {mse}")
+        #if "RMSE" in stats:
+        #    print(f"RMSE: {rmse}")
+        #if "PSNR" in stats:
+        #    print(f"PSNR: {psnr}")
 
         return mse, rmse, psnr
 
