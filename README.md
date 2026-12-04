@@ -1,19 +1,28 @@
 # CMPT477-Image-Processing-Project
-Python GUI image processing application for removing noise and blur in images.
+## Overview
+### Python GUI image processing application for removing noise and blur in images.
 
-TODO:
-GUI:
-- ~~there shall be a button to import an image by browsing the files~~
-- ~~button to apply artificial noise or artificial blur to an image~~
-- ~~button to apply artificial blur to an image~~
-- ~~button to apply a noise filter or blur filter to an image~~
-- ~~there shall be a button to save the image as a .png file~~
-- need to add feature to import nxn kernel
-- need to implement feature to compare two images
+## Features:
+# Files
+Import an image or save an image.
 
-Methods:
-- ~~Linear and nonlinear noise filtering~~
-- ~~implement method for applying artificial blur to an image~~
-- ~~Implement the Wiener filter for removal of blur.~~
+# Image Statistics
+Height, width, channels, minimum, maximum, mean, variance, standard deviation, signal to noise ratio.
+Mean square error (MSE), root mean square error (RMSE), peak signal to noise ratio (PSNR).
+BSNR, ISNR
 
+# Generation of Artificial Noise
+Gaussian Additive Noise, Salt and Pepper Impulse Noise, Bipolar Impulse Noise, and Random Impulse Noise can be applied to an image.
+
+# Generation of Artificial Blur
+Gaussian Blur, Motion Blur, and Defocus Blur
+
+# Noise Filtering and Deblurring
+Linear Convolution w/ Window, Mean filter, Gaussian Mean filter, Differential Rank Impulse Detection (DRID) Median filter, Rank Order EV filter, Rank Order ER filter, and Wiener filter.
+
+# Edge Detection
+Laplace 1, Laplace 2, Sobel, and Prewitt
+
+# Sharpening
+Unsharp Masking
 
