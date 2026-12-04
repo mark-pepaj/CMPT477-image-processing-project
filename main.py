@@ -53,6 +53,10 @@ def load_W_from_file(file_path=None):
         return W
 
 
+def button_row(*labels):
+    return [sg.Push(), *[sg.Button(l) for l in labels], sg.Push()]
+
+
 class Tile:
     def __init__(self, img_path=None, img:"Img"=None, x=30, y=10, name=None):
         if img is None and img_path is not None:
@@ -256,7 +260,8 @@ while True:
                     [sg.Radio("L",   group_id="MODE_GROUP", default=True, key="-L-",     enable_events=True),
                      sg.Radio("RGB", group_id="MODE_GROUP",               key="-RGB-",   enable_events=True, disabled=not is_rgb)],
                     *[[sg.Text(text, key=key, size=(60, 1))] for key, text in lines.items()],
-                    [sg.Button("Ok")],
+                    button_row("Ok"),
+                    #[sg.Button("Ok")],
                 ]
 
                 win = sg.Window("Image Statistics", layout, keep_on_top=True, modal=True)
@@ -280,7 +285,8 @@ while True:
                         [sg.Text("Mode:")],
                         [sg.Radio("L",   group_id="MODE_GROUP", default="True", key="-MODE-"),
                          sg.Radio("RGB", group_id="MODE_GROUP",                 key="-MODE-", disabled=not is_rgb)],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Select Mode", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -324,7 +330,8 @@ while True:
                                     [sg.Text("Channel(s):")],
                                     [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                                      sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
-                                    [sg.Button("Ok"), sg.Button("Cancel")],
+                                    button_row("Ok", "Cancel"),
+                                    #[sg.Button("Ok"), sg.Button("Cancel")],
                                     ]
                             win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
                             event, vals = win.read()
@@ -344,7 +351,8 @@ while True:
                                         [sg.Text(f"MSE:  {np.round(mse,  4)}")],
                                         [sg.Text(f"RMSE: {np.round(rmse, 4)}")],
                                         [sg.Text(f"PSNR: {np.round(psnr, 4)}")],
-                                        [sg.Button("Ok")],
+                                        button_row("Ok"),
+                                        #[sg.Button("Ok")],
                                         ]
                             win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
                             while True:
@@ -370,8 +378,9 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
-                        [sg.Button("Load From File")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        [sg.Push(), sg.Button("Load From File"), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Linear Convolution Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -410,7 +419,8 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Mean Filter Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -443,7 +453,8 @@ while True:
                         [sg.Text("Mode:")],
                         [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
                          sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Smart Mean Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -481,7 +492,8 @@ while True:
                         [sg.Text("R"),            sg.Spin(list(range(1, 256, 1)), initial_value=3,  key="-R-",     readonly=True, size=(4, 1))],
                         [sg.Text("S"),            sg.Spin(list(range(1, 256, 1)), initial_value=10, key="-S-",     readonly=True, size=(4, 1))],
                         [sg.Text("Iterations"),   sg.Spin(list(range(1, 256, 1)), initial_value=1,  key="-ITERS-", readonly=True, size=(4, 1))],
-                        [sg.Button("Ok"),         sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"),         sg.Button("Cancel")],
                         ]
                 win = sg.Window("DRID Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -518,7 +530,8 @@ while True:
                          sg.Radio("False",        group_id="ADAPTIVE_EV",               key="-ADAPTIVE-")],
                         [sg.Text("EV:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-EV-", readonly=True, size=(4, 1))],
                         [sg.Text("EV Scaler:"),   sg.Input(default_text=1, key="-SCALER-", size=(4, 1))],
-                        [sg.Button("Ok"),         sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"),         sg.Button("Cancel")],
                         ]
                 win = sg.Window("Rank Order (EV) Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -555,7 +568,8 @@ while True:
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         [sg.Text("ER:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Rank Order (ER) Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -604,7 +618,8 @@ while True:
                                       key="-MOTION_OPTS-", visible=False))],
                     [sg.pin(sg.Column([row("Radius", "-RADIUS-", 3)],
                                       key="-DEFOCUS_OPTS-", visible=False))],
-                    [sg.Button("Ok"), sg.Button("Cancel")],
+                    button_row("Ok", "Cancel"),
+                    #[sg.Button("Ok"), sg.Button("Cancel")],
                 ]
 
                 win = sg.Window("Wiener Filter", layout, keep_on_top=True, modal=True)
@@ -649,7 +664,8 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Sigma"), sg.Input(default_text=0.1, key="-STDFACTOR-", size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Gaussian Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -682,7 +698,8 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Salt & Pepper Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -717,7 +734,8 @@ while True:
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Text("n1:"), sg.Input(default_text=0, key="-N1-", size=(4, 1)),
                          sg.Text("n2"), sg.Input(default_text=255, key="-N2-", size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Bipolar Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -754,7 +772,8 @@ while True:
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Text("Min:"), sg.Input(default_text=0, key="-MIN-", size=(4, 1)),
                          sg.Text("Max"), sg.Input(default_text=255, key="-MAX-", size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Random Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -792,7 +811,8 @@ while True:
                         [sg.Text("Mode:")],
                         [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
                          sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -826,7 +846,8 @@ while True:
                         [sg.Text("Mode:")],
                         [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
                          sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Motion Blur Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -860,7 +881,8 @@ while True:
                         [sg.Text("Mode:")],
                         [sg.Radio("Frequency", group_id="MODE_GROUP", default=True,           key="-MODE-"),
                          sg.Radio("Spatial",   group_id="MODE_GROUP",                         key="-MODE-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Defocus Blur Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -890,7 +912,8 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("K"),    sg.Input(default_text=1.0, key="-K-", size=(4, 1))],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Unsharp Mask Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -927,7 +950,8 @@ while True:
                         [sg.Text("Add Mean:")],
                         [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
                          sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
 
                 win = sg.Window("Laplce 1 Parameters", layout, keep_on_top=True, modal=True)
@@ -967,7 +991,8 @@ while True:
                         [sg.Text("Add Mean:")],
                         [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
                          sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Laplace 2 Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -1006,7 +1031,8 @@ while True:
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
                          sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Sobel Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -1046,7 +1072,8 @@ while True:
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
                          sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
-                        [sg.Button("Ok"), sg.Button("Cancel")],
+                        button_row("Ok", "Cancel"),
+                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Prewitt Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
