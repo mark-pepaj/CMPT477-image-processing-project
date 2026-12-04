@@ -135,8 +135,8 @@ background_color = "#FFFFFF"
 # configure the menu
 menu_def = [
         ['File', ['Import', 'Save', 'Exit']],
-        ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images']],
-        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
+        ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR']],
+        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Sharpening', ['Unsharp Masking']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Sobel', 'Prewitt']],
         ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'],]],
@@ -375,6 +375,10 @@ while True:
                     sg.popup("Select an Image First") 
             else:
                 sg.popup("Two Images Needed to Compare") 
+        case "Show BSNR":
+            pass
+        case "Show ISNR":
+            pass
         case "Linear Convolution w/ Window":
             if selected:
                 is_rgb = selected.img.mode == "RGB"
@@ -485,20 +489,48 @@ while True:
                     select(None, tiles)
             else:
                 sg.popup("No Image Selected") 
+        case "Median Filter":
+            if selected:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):"), sg.Radio("L", group_id="CHANNEL_GROUP", default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",                       group_id="CHANNEL_GROUP",               key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Median Filter Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
 
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    channel     = "L" if vals["-CHANNEL-"] else "RGB"
+                                        
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().median_filter(window_size=window_size).luma2rgb()
+                        else:
+                            filtered_img = selected.img.median_filter(window_size=window_size)
+                    else:
+                        filtered_img = selected.img.median_filter(window_size=window_size)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_median"))
+                    select(None, tiles)
+            else:
+                sg.popup("No Image Selected")
         case "Differential Rank Impulse Detector (DRID)":
             if selected:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,           key="-CHANNEL-"),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                           key="-CHANNEL-", disabled=not is_rgb)],
-                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,  key="-WSIZE-", readonly=True, size=(4, 1))],
-                        [sg.Text("R"),            sg.Spin(list(range(1, 256, 1)), initial_value=3,  key="-R-",     readonly=True, size=(4, 1))],
-                        [sg.Text("S"),            sg.Spin(list(range(1, 256, 1)), initial_value=10, key="-S-",     readonly=True, size=(4, 1))],
-                        [sg.Text("Iterations"),   sg.Spin(list(range(1, 256, 1)), initial_value=1,  key="-ITERS-", readonly=True, size=(4, 1))],
+                        [sg.Text("Channel(s):"), sg.Radio("L", group_id="CHANNEL_GROUP", default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",                       group_id="CHANNEL_GROUP",               key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        [sg.Text("Filter:")],
+                        [sg.Push(), sg.Radio("Rank Order EV",  group_id="FILTER_MODE",   default=True, key="-RANK_ORDER_EV-"),
+                         sg.Radio("Median",                    group_id="FILTER_MODE",                 key="-MEDIAN-"), sg.Push()],
+                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Text("r: "),          sg.Spin(list(range(1, 256, 1)), initial_value=3,     key="-R-",     readonly=True, size=(4, 1))],
+                        [sg.Text("s:"),           sg.Spin(list(range(1, 256, 1)), initial_value=10,    key="-S-",     readonly=True, size=(4, 1))],
+                        [sg.Text("Iterations:"),  sg.Spin(list(range(1, 256, 1)), initial_value=1,     key="-ITERS-", readonly=True, size=(4, 1))],
                         button_row("Ok", "Cancel"),
-                        #[sg.Button("Ok"),         sg.Button("Cancel")],
                         ]
                 win = sg.Window("DRID Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -509,15 +541,19 @@ while True:
                     r           = int(vals["-R-"])
                     s           = int(vals["-S-"])
                     iterations  = int(vals["-ITERS-"])
-                    channel = "L" if vals["-CHANNEL-"] else "RGB"
-
+                    channel     = "L" if vals["-CHANNEL-"] else "RGB"
+                    if vals["-RANK_ORDER_EV-"]:
+                        mode = "rank order ev"
+                    elif vals["-MEDIAN-"]:
+                        mode = "median"
+                                        
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().drid(window_size=window_size, r=r, s=s, iterations=iterations).luma2rgb()
+                            filtered_img = selected.img.rgb2luma().drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations).luma2rgb()
                         else:
-                            filtered_img = selected.img.drid(window_size=window_size, r=r, s=s, iterations=iterations)
+                            filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations)
                     else:
-                        filtered_img = selected.img.drid(window_size=window_size, r=r, s=s, iterations=iterations)
+                        filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid"))
                     select(None, tiles)
             else:
