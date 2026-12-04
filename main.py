@@ -44,6 +44,15 @@ def select(selected:"Tile"=None, tiles=[]):
     graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
 
 
+def load_W_from_file(file_path=None):
+    if file_path:
+        W = np.loadtxt(
+                file_path,
+                dtype=float
+                )
+        return W
+
+
 class Tile:
     def __init__(self, img_path=None, img:"Img"=None, x=30, y=10, name=None):
         if img is None and img_path is not None:
@@ -361,6 +370,7 @@ while True:
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Button("Load From File")],
                         [sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Linear Convolution Parameters", layout, keep_on_top=True, modal=True)
@@ -381,6 +391,13 @@ while True:
                                     filtered_img = selected.img.linear_convolution_with_window(W)
                             else:
                                 filtered_img = selected.img.linear_convolution_with_window(W)
+                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                        select(None, tiles)
+                elif event == "Load From File":
+                    file = sg.popup_get_file("Choose a file", file_types=((".txt files", "*.txt"),), keep_on_top=True)
+                    if file:
+                        W = load_W_from_file(file)
+                        filtered_img = selected.img.linear_convolution_with_window(W)
                         tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
                         select(None, tiles)
             else:
