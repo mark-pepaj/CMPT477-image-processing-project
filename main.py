@@ -184,7 +184,12 @@ while True:
     event, values = window.read()
     match event:
         case "Import":
-            file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
+            #file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
+            file = sg.popup_get_file(
+                    "Choose a file", 
+                    file_types=(("Image files", "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.gif *.webp"), ("All files", "*.*"),),
+                    keep_on_top=True,
+                    )
             if file:
                 selected = Tile(img_path=file, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles))
                 tiles.append(selected)
