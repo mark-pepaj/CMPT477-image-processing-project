@@ -331,10 +331,32 @@ while True:
                     select(None, tiles) 
 
         case "Combine":
-            pass
-#            if len(tiles) < 3:
-#                sg.popup("")
-#            else:
+            if len(tiles) < 3:
+                sg.popup("Three Images Needed to Compare")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
+
+                layout = [
+                        [sg.Text("First Channel:",  size=(15, 1)), sg.Combo(names, default_value=selected.filename if selected else None, key="-C1-", readonly=True, size=(30, 1))],
+                        [sg.Text("Second Channel:", size=(15, 1)), sg.Combo(names, key="-C2-", readonly=True, size=(30, 1))],
+                        [sg.Text("Third Channel:",  size=(15, 1)), sg.Combo(names, key="-C3-", readonly=True, size=(30, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    chosen = [by_name.get(vals[k]) for k in ("-C1-", "-C2-", "-C3-")]
+                    if None in chosen:
+                        sg.popup("Please Select 3 Images")
+                    else:
+                        c1, c2, c3 = (t.img for t in chosen)
+                        combined_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                        tiles.append(Tile(img=combined_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{combined_img.mode}"))
+                        select(None, tiles)
 
         case "Zero Pad":
             if not selected:
