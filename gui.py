@@ -1,0 +1,1455 @@
+import io
+import os
+import numpy as np
+from PIL import Image
+import PySimpleGUI as sg
+import matplotlib.pyplot as plt
+
+from Img import Img
+
+
+# this function was generated using Claude
+# this function takes an image file and gets the png bytes that PySimpleGUI needs to display the image
+def to_png_bytes(img, size=None):
+    if size:
+        img = img.resize(size)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def kernel_popup(window_size=3):
+    layout = [[sg.Input("0", key=(i, j), size=(6, 1)) for j in range(window_size)] for i in range(window_size)]
+    layout.append([sg.Button("Ok"), sg.Button("Cancel")])
+    win = sg.Window(f"{window_size}x{window_size} Kernel", layout, keep_on_top=True, modal=True)
+    event, vals = win.read()
+    win.close()
+    if event != "Ok":
+        return None
+    try:
+        return np.array([[float(vals[(i, j)]) for j in range(window_size)] for i in range(window_size)])
+    except ValueError:
+        sg.popup_error("Every box must be a number", keep_on_top=True)
+        return None 
+
+
+def select(selected:"Tile"=None, tiles=[]):
+    for t in tiles:
+        graph.TKCanvas.itemconfig(t.square, fill="gray", outline="black")
+        graph.TKCanvas.itemconfig(t.bar,    fill="gray", outline="black")
+
+    if selected is None:
+        selected = tiles[-1]
+    graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
+    graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+
+
+def load_W_from_file(file_path=None):
+    if file_path:
+        W = np.loadtxt(
+                file_path,
+                dtype=float
+                )
+        return W
+
+
+def button_row(*labels):
+    return [sg.Push(), *[sg.Button(l) for l in labels], sg.Push()]
+
+
+class Tile:
+    def __init__(self, img_path=None, img:"Img"=None, x=30, y=10, name=None):
+        if img is None and img_path is not None:
+            self.pil = Image.open(img_path)
+            self.img = Img(img_path=img_path, mode=self.pil.mode)
+        elif img is not None and img_path is None:
+            self.pil = Image.fromarray(np.clip(np.round(img.img.squeeze()), 0, 255).astype(np.uint8))
+            self.img = img
+
+        self.size = (int(self.img.width), int(self.img.height))
+
+        self.pad = 10
+
+        self.bar_x_i = x
+        self.bar_y_i = y 
+
+        self.bar_x_f = self.img.height + self.bar_x_i + self.pad
+        self.bar_y_f = self.bar_x_i 
+
+        self.square_x_i = self.bar_x_i
+        self.square_y_i = self.bar_x_i
+        self.square_x_f = self.img.height + self.bar_x_i + self.pad
+        self.square_y_f = self.img.width  + self.bar_x_i + self.pad 
+
+        self.image_x = self.bar_x_i + self.pad / 2 
+        self.image_y = self.bar_x_i + self.pad / 2
+
+        self.title_x = self.bar_x_i + self.pad/2
+        self.title_y = self.bar_y_i + self.pad 
+
+        self.close_x_i = self.bar_x_f - 20 
+        self.close_y_i = self.bar_y_i + 2 
+        self.close_x_f = self.bar_x_f - 4
+        self.close_y_f = self.bar_y_f - 2        
+
+        self.bar = graph.draw_rectangle((self.bar_x_i, self.bar_y_i), (self.bar_x_f, self.bar_y_f), fill_color="lightgray", line_color="gray")
+        if img_path:
+            self.filename = os.path.basename(img_path)
+        elif name:
+            self.filename = name
+
+        self.title = graph.draw_text(self.filename, text_location=sg.TEXT_LOCATION_LEFT, location=(self.title_x, self.title_y), color="black", font=("Arial", 10))
+        self.close = graph.draw_rectangle((self.close_x_i, self.close_y_i), (self.close_x_f, self.close_y_f), fill_color="red", line_color="gray")
+        self.close_txt = graph.draw_text("X", text_location=sg.TEXT_LOCATION_LEFT, location=(self.close_x_i + self.pad/2 - 2, self.close_y_i + self.pad/2 + 3), color="white", font=("Arial", 12))
+        self.square = graph.draw_rectangle((self.square_x_i, self.square_y_i), (self.square_x_f, self.square_y_f), fill_color="lightgray", line_color="gray")
+        self.image = graph.draw_image(data=to_png_bytes(self.pil, self.size), location=(self.image_x, self.image_y))
+
+    def figures(self):
+        return (self.bar, self.title, self.close, self.close_txt, self.square, self.image)
+    
+    def to_front(self):
+        for f in self.figures():
+            graph.bring_figure_to_front(f)
+    
+    def delete_figures(self):
+        for f in (self.image, self.title, self.close, self.close_txt, self.bar, self.square):
+            graph.delete_figure(f)
+
+    def move_figures(self, x, y):
+        graph.relocate_figure(self.bar,       x,                                 y)
+        graph.relocate_figure(self.title,     x + self.pad/2,                    y + self.pad)
+        graph.relocate_figure(self.close,     x + self.img.width - 10,           y + 2)
+        graph.relocate_figure(self.close_txt, x + self.img.width - self.pad + 3, y + self.pad)
+        graph.relocate_figure(self.square,    x,                                 y + self.pad + 10)
+        graph.relocate_figure(self.image,     x + self.pad/2,                    y + 2 * self.pad + self.pad/2)
+
+
+# set the theme of the GUI
+sg.theme("LightGrey1")
+
+# the width and height of the GUI viewport
+W, H = 2048, 1024
+
+background_color = "#FFFFFF"
+
+# configure the menu
+menu_def = [
+        ['File', ['Import', 'Save', 'Exit']],
+        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB']],
+        ['Split/Combine', ['Split', 'Combine']],
+        ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
+        ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR']],
+        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
+        ['Sharpening', ['Unsharp Masking']],
+        ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
+        ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'],]],
+        ['Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
+        ]
+
+
+# this line sets some options
+sg.set_options(auto_size_buttons=True,
+        margins=(0, 0),
+        button_color=sg.COLOR_SYSTEM_DEFAULT)
+
+# this defines the layout of the GUI
+# has a menu and a graph
+# the graph is like a workspace where images can be shown and dragged around
+layout = [[sg.Menu(menu_def)],
+         [sg.Graph(
+             canvas_size=(W, H),
+             graph_bottom_left=(0, H),
+             graph_top_right=(W, 0),
+             background_color=background_color,
+             key="-GRAPH-",
+             enable_events=True,
+             drag_submits=True,
+             expand_x=True,
+             expand_y=True,
+             pad=(0, 0),
+             )] 
+          ]
+
+# declare a window which creates the actual GUI from the layout
+# some of these parameters are just options that define how the GUI window should behave
+window = sg.Window("Image Processor", layout, location=(0, 0), keep_on_top=True, resizable=True, margins=(0, 0), finalize=True)
+# create a reference to the Graph
+graph = window["-GRAPH-"]
+
+tiles = []
+spawn_x = 30 
+spawn_y = 10
+selected = None
+dragging = False
+
+# the event loop
+while True:
+    event, values = window.read()
+    match event:
+        case "-GRAPH-":
+            mouse_x, mouse_y = values["-GRAPH-"]
+            if len(tiles) > 0:
+                if not dragging:
+                    figure = graph.get_figures_at_location(values["-GRAPH-"])
+                    if figure:
+                        for t in tiles:
+                            if figure[-1] in t.figures():
+                                selected = t
+                                break
+                        if figure[-1] not in (selected.close, selected.close_txt):
+                            selected.to_front()
+                            for t in tiles:
+                                graph.TKCanvas.itemconfig(t.square, fill="gray", outline="black")
+                                graph.TKCanvas.itemconfig(t.bar,    fill="gray", outline="black")
+
+                            graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+
+                            dragging = True
+                            (top_left_x, top_left_y), _ = graph.get_bounding_box(selected.bar)
+                            x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
+                        else:
+                            tiles.remove(selected)
+                            selected.delete_figures()
+                            selected = None
+                else:
+                    if selected:
+                        selected.move_figures(x=mouse_x - x_off, y=mouse_y - y_off)
+
+        case "-GRAPH-+UP":
+            if selected:
+                dragging = False
+
+        case "Import":
+            #file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
+            file = sg.popup_get_file(
+                    "Choose a file", 
+                    file_types=(("Image files", "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.gif *.webp"), ("All files", "*.*"),),
+                    keep_on_top=True,
+                    )
+            if file:
+                selected = Tile(img_path=file, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles))
+                tiles.append(selected)
+            for t in tiles:
+                graph.TKCanvas.itemconfig(t.square, fill="gray", outline="black")
+                graph.TKCanvas.itemconfig(t.bar,    fill="gray", outline="black")
+            if selected:
+                graph.TKCanvas.itemconfig(selected.bar, fill="lightgray", outline="gray")
+                graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+
+        case "Save":
+            if selected:
+                save_path = sg.popup_get_file(
+                        "Save Image As",
+                        save_as=True,
+                        no_window=True,
+                        default_extension=".png",
+                        )
+                if save_path:
+                    selected.img.save(save_path)
+                    #sg.popup(f"Saved to:\n{save_path}")
+        case sg.WIN_CLOSED | "Exit":
+            break
+
+        case "RGB to L":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.mode != "RGB":
+                    sg.popup("Image must be RGB")
+                else:
+                    luma_img = selected.img.rgb2luma()
+                    tiles.append(Tile(img=luma_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_L"))
+                    select(None, tiles)
+
+        case "L to RGB":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.mode == "L":
+                    if selected.img.uv is None:
+                        sg.popup("U and V channels needed for conversion")
+                    else:
+                        rgb_img = selected.img.luma2rgb()
+                        tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_RGB"))
+                        select(None, tiles)
+                else:
+                    sg.popup("Image mode must be L")
+
+        case "RGB to YUV":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.mode != "RGB":
+                    sg.popup("Image mode must be RGB")
+                else:
+                    yuv_img = selected.img.rgb2yuv()
+                    tiles.append(Tile(img=yuv_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_YUV"))
+                    select(None, tiles)
+
+        case "YUV to RGB":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.mode != "YUV":
+                    sg.popup("Image mode must be YUV")
+                else:
+                    rgb_img = selected.img.yuv2rgb()
+                    tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_RGB"))
+                    select(None, tiles)
+        
+        case "RGB to HSI":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.mode != "RGB":
+                    sg.popup("Image mode must be RGB")
+                else:
+                    hsi_img = selected.img.rgb2hsi()
+                    tiles.append(Tile(img=hsi_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_HSI"))
+                    select(None, tiles)
+
+        case "HSI to RGB":
+            if selected:
+                if selected.img.mode != "HSI":
+                    sg.popup("Image mode must be HSI")
+                else:
+                    rgb_img = selected.img.hsi2rgb()
+                    tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_RGB"))
+                    select(None, tiles)
+
+        case "Split":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.channels == 1:
+                    sg.popup("Cannot split image with one channel")
+                else:
+                    c1, c2, c3 = selected.img.split_channels()
+                    tiles.append(Tile(img=c1, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{c1.mode}"))
+                    tiles.append(Tile(img=c2, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{c2.mode}"))
+                    tiles.append(Tile(img=c3, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{c3.mode}"))
+                    select(None, tiles) 
+
+        case "Combine":
+            if len(tiles) < 3:
+                sg.popup("Three Images Needed to Combine")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
+
+                layout = [
+                        [sg.Text("First Channel:",  size=(15, 1)), sg.Combo(names, default_value=selected.filename if selected else None, key="-C1-", readonly=True, size=(30, 1))],
+                        [sg.Text("Second Channel:", size=(15, 1)), sg.Combo(names, key="-C2-", readonly=True, size=(30, 1))],
+                        [sg.Text("Third Channel:",  size=(15, 1)), sg.Combo(names, key="-C3-", readonly=True, size=(30, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    chosen = [by_name.get(vals[k]) for k in ("-C1-", "-C2-", "-C3-")]
+                    if None in chosen:
+                        sg.popup("Please Select 3 Images")
+                    else:
+                        c1, c2, c3 = (t.img for t in chosen)
+                        combined_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                        tiles.append(Tile(img=combined_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{combined_img.mode}"))
+                        select(None, tiles)
+
+        case "Zero Pad":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                layout = [
+                        [sg.Text("Pad Width"), sg.Input(default_text=1, key="-PWIDTH-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Zero Padding", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    pad_width = int(vals["-PWIDTH-"])
+                    padded_img = selected.img.pad(pad_width=pad_width, mode="zero")
+                    tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_zeros"))
+                    select(None, tiles)
+
+        case "Mirror":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                layout = [
+                        [sg.Text("Pad Width"), sg.Input(default_text=1, key="-PWIDTH-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Zero Padding", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    pad_width = int(vals["-PWIDTH-"])
+                    padded_img = selected.img.pad(pad_width=pad_width, mode="mirror")
+                    tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_mirror"))
+                    select(None, tiles)
+
+        case "Apodization":
+            pass
+#            if not selected:
+#                sg.popup("Please select an image")
+#            else:
+#                padded_img = selected.img.pad(pad_width=pad_width, mode="apodize")
+#                tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_apodization"))
+
+        case "Show Stats":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                def stat_lines(img):
+                            height, width, channels, minimum, maximum, mean, var, std, snr = img.stats()
+                            return {
+                                "-SIZE-": f"Size: {height} x {width}",
+                                "-CH-":   f"Channel(s): {channels}",
+                                "-MIN-":  f"Min: {np.round(minimum, 4)}",
+                                "-MAX-":  f"Max: {np.round(maximum, 4)}",
+                                "-MEAN-": f"Mean: {np.round(mean, 4)}",
+                                "-VAR-":  f"Variance: {np.round(var, 4)}",
+                                "-STD-":  f"Standard Deviation: {np.round(std, 4)}",
+                                "-SNR-":  f"SNR: {np.round(snr, 4)}",
+                            }
+                is_rgb = selected.img.mode == "RGB"
+                lines = stat_lines(selected.img.rgb2luma()) if is_rgb else stat_lines(selected.img)
+
+                layout = [
+                    [sg.Radio("L",   group_id="MODE_GROUP", default=True, key="-L-",     enable_events=True),
+                     sg.Radio("RGB", group_id="MODE_GROUP",               key="-RGB-",   enable_events=True, disabled=not is_rgb)],
+                    *[[sg.Text(text, key=key, size=(60, 1))] for key, text in lines.items()],
+                    button_row("Ok"),
+                ]
+
+                win = sg.Window("Image Statistics", layout, keep_on_top=True, modal=True)
+                while True:
+                    event, vals = win.read()
+                    if event in (sg.WIN_CLOSED, "Ok"):
+                        break
+                    if event in ("-RGB-", "-L-"):
+                        img = selected.img.rgb2luma() if vals["-L-"] else selected.img
+                        for key, text in stat_lines(img).items():
+                            win[key].update(text) 
+                win.close()
+
+        case "Show Histogram":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+
+                layout = [
+                        [sg.Text("Mode:")],
+                        [sg.Radio("L",   group_id="MODE_GROUP", default="True", key="-MODE-"),
+                         sg.Radio("RGB", group_id="MODE_GROUP",                 key="-MODE-", disabled=not is_rgb)],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Mode", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-MODE-"] and is_rgb:
+                        selected.img.rgb2luma().histogram(show=True)
+                    else:
+                        selected.img.histogram(show=True)
+
+        case "Compare Two Images":
+            if len(tiles) < 2:
+                sg.popup("Two images are needed to compare")
+            else:
+                if not selected:
+                    sg.popup("Please select an image")
+                else:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event != "-GRAPH-":
+                            continue
+
+                        figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                        if not figure:
+                            break
+                        for t in tiles:
+                            if figure[-1] in t.figures():
+                                selected2 = t
+                                break
+                        if selected2 is not None:
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+
+                            is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                            layout = [
+                                    [sg.Text("Channel(s):")],
+                                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                                    button_row("Ok", "Cancel"),
+                                    ]
+                            win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                            event, vals = win.read()
+                            win.close()
+
+                            if event == "Ok":
+                                channel = "L" if vals["-CHANNEL-"] else "RGB"
+                                if channel == "L":
+                                    if is_rgb:
+                                        mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma())
+                                    else:
+                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+                                else:
+                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+
+                                layout = [
+                                        [sg.Text(f"MSE:  {np.round(mse,  4)}")],
+                                        [sg.Text(f"RMSE: {np.round(rmse, 4)}")],
+                                        [sg.Text(f"PSNR: {np.round(psnr, 4)}")],
+                                        button_row("Ok"),
+                                        ]
+                            win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
+                            while True:
+                                event, vals = win.read()
+                                if event in (sg.WIN_CLOSED, "Ok"):
+                                    break
+                            win.close()
+
+                            graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightgray", outline="gray")
+                            break
+
+        case "Show BSNR":
+            if len(tiles) < 2:
+                sg.popup("Two Images Needed to Compare")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
+
+                layout = [
+                        [sg.Text("Blurred Image:", size=(15, 1)),
+                         sg.Combo(names, default_value=selected.filename if selected else None, key="-BLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Text("Deblurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Push(), sg.Radio("L", group_id="CHANNEL_GROUP",   default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",          group_id="CHANNEL_GROUP",                 key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    chosen = [by_name.get(vals[k]) for k in ("-BLURRED-", "-DEBLURRED-")]
+                    if None in chosen:
+                        sg.popup("Please Select 3 Images")
+                    else:
+                        blurry, deblurred = (t.img for t in chosen)
+                        all_rgb = all(im.mode == "RGB" for im in (blurry, deblurred))
+                       
+                        if channel == "L":
+                            if all_rgb:
+                                bsnr = Img.BSNR(blurry_img=blurry.rgb2luma(), deblurred_img=deblurred.rgb2luma())
+                            else:
+                                bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
+                        else:
+                            bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
+
+                    layout = [
+                            [sg.Text(f"BSNR: {np.round(bsnr, 4)}")],
+                            button_row("Ok"),
+                            ]
+                    win = sg.Window("BSNR", layout, keep_on_top=True, modal=True)
+                    while True:
+                        event, vals = win.read()
+                        if event in (sg.WIN_CLOSED, "Ok"):
+                            break
+                    win.close()
+
+        case "Show ISNR":
+            if len(tiles) < 3:
+                sg.popup("Three Images Needed to Compare")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
+
+                layout = [
+                        [sg.Text("Ideal Image:", size=(15, 1)),
+                         sg.Combo(names, default_value=selected.filename if selected else None, key="-IDEAL-", readonly=True, size=(30, 1))],
+                        [sg.Text("Blurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-BLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Text("Deblurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Push(), sg.Radio("L", group_id="CHANNEL_GROUP",   default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",          group_id="CHANNEL_GROUP",                 key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    chosen = [by_name.get(vals[k]) for k in ("-IDEAL-", "-BLURRED-", "-DEBLURRED-")]
+                    if None in chosen:
+                        sg.popup("Please Select 3 Images")
+                    else:
+                        ideal, blurry, deblurred = (t.img for t in chosen)
+                        all_rgb = all(im.mode == "RGB" for im in (ideal, blurry, deblurred))
+                        
+                        if channel == "L":
+                            if all_rgb:
+                                isnr = Img.ISNR(original_img=ideal.rgb2luma(), blurry_img=blurry.rgb2luma(), deblurred_img=deblurred.rgb2luma())
+                            else:
+                                isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
+                        else:
+                            isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
+
+                    layout = [
+                            [sg.Text(f"ISNR: {np.round(isnr, 4)}")],
+                            button_row("Ok"),
+                            ]
+                    win = sg.Window("ISNR", layout, keep_on_top=True, modal=True)
+                    while True:
+                        event, vals = win.read()
+                        if event in (sg.WIN_CLOSED, "Ok"):
+                            break
+                    win.close()
+
+        case "Linear Convolution w/ Window":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Push(), sg.Button("Load From File"), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Linear Convolution Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+
+                    if window_size:
+                        W = kernel_popup(window_size=window_size)
+                        if W is not None:
+                            if channel == "L":
+                                if is_rgb:
+                                    filtered_img = selected.img.rgb2luma().linear_convolution_with_window(W).luma2rgb()
+                                else:
+                                    filtered_img = selected.img.linear_convolution_with_window(W)
+                            else:
+                                filtered_img = selected.img.linear_convolution_with_window(W)
+                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                        select(None, tiles)
+                elif event == "Load From File":
+                    file = sg.popup_get_file("Choose a file", file_types=((".txt files", "*.txt"),), keep_on_top=True)
+                    if file:
+                        W = load_W_from_file(file)
+                        filtered_img = selected.img.linear_convolution_with_window(W)
+                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                        select(None, tiles)
+        
+        case "Mean Filter":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Mean Filter Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().mean_filter(window_size=window_size).luma2rgb()
+                        else:
+                            filtered_img = selected.img.mean_filter(window_size=window_size)
+                    else:
+                        filtered_img = selected.img.mean_filter(window_size=window_size)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_mean_filter"))
+                    select(None, tiles)
+        
+        case "Smart Mean (Gaussian Filter)":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",            group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",          group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Text("Sigma"),        sg.Input(default_text=1, key="-SIGMA-", size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Smart Mean Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        sigma = float(vals["-SIGMA-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().gaussian_mean(window_size=window_size, std=sigma, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
+                    else:
+                        filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                    select(None, tiles)
+
+        case "Median Filter":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):"), sg.Radio("L", group_id="CHANNEL_GROUP", default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",                       group_id="CHANNEL_GROUP",               key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Median Filter Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    channel     = "L" if vals["-CHANNEL-"] else "RGB"
+                                        
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().median_filter(window_size=window_size).luma2rgb()
+                        else:
+                            filtered_img = selected.img.median_filter(window_size=window_size)
+                    else:
+                        filtered_img = selected.img.median_filter(window_size=window_size)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_median"))
+                    select(None, tiles)
+        
+        case "Differential Rank Impulse Detector (DRID)":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                    [sg.Text("Channel(s):"), sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                    [sg.Text("Filter:")],
+                    [sg.Push(), sg.Radio("Rank Order ER",  group_id="FILTER_MODE",   default=True, key="-RANK_ORDER_ER-", enable_events=True),
+                     sg.Radio("Median",                    group_id="FILTER_MODE",                 key="-MEDIAN-",        enable_events=True), sg.Push()],
+                    [sg.pin(sg.Column([[sg.Text("ER:", size=(10, 1)), sg.Spin(list(range(0, 100)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))]], key="-ER_OPTS-", visible=True))],
+                    [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
+                    [sg.Text("r: "),          sg.Spin(list(range(1, 256, 1)), initial_value=3,     key="-R-",     readonly=True, size=(4, 1))],
+                    [sg.Text("s:"),           sg.Spin(list(range(1, 256, 1)), initial_value=10,    key="-S-",     readonly=True, size=(4, 1))],
+                    [sg.Text("Iterations:"),  sg.Spin(list(range(1, 256, 1)), initial_value=1,     key="-ITERS-", readonly=True, size=(4, 1))],
+                    button_row("Ok", "Cancel"),
+                ]
+                win = sg.Window("DRID Filter", layout, keep_on_top=True, modal=True)
+                while True:
+                    event, vals = win.read()
+                    if event in (sg.WIN_CLOSED, "Cancel"):
+                        break
+                    if event in ("-RANK_ORDER_ER-", "-MEDIAN-"):
+                        win["-ER_OPTS-"].update(visible=vals["-RANK_ORDER_ER-"])
+
+                    if event == "Ok":
+                        window_size = int(vals["-WSIZE-"])
+                        r           = int(vals["-R-"])
+                        s           = int(vals["-S-"])
+                        iterations  = int(vals["-ITERS-"])
+                        channel     = "L" if vals["-CHANNEL-"] else "RGB"
+                        if vals["-RANK_ORDER_ER-"]:
+                            mode = "rank_order_er"
+                            ER = int(vals["-ER-"])
+                            ER = window_size**2 // 2 if ER > window_size**2 else ER
+                        elif vals["-MEDIAN-"]:
+                            mode = "median"
+                        break
+                win.close()                
+                if channel == "L":
+                    if is_rgb:
+                        filtered_img = selected.img.rgb2luma().drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER).luma2rgb()
+                    else:
+                        filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER)
+                else:
+                    filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER)
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid_{mode}"))
+                select(None, tiles)
+
+        case "Rank Order (EV)":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Text("Adaptive EV:")],
+                        [sg.Radio("True",         group_id="ADAPTIVE_EV", default=True, key="-ADAPTIVE-"),
+                         sg.Radio("False",        group_id="ADAPTIVE_EV",               key="-ADAPTIVE-")],
+                        [sg.Text("EV:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-EV-", readonly=True, size=(4, 1))],
+                        [sg.Text("EV Scaler:"),   sg.Input(default_text=1, key="-SCALER-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Rank Order (EV) Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    EV =  int(vals["-EV-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    adaptive_EV = True if vals["-ADAPTIVE-"] else False
+                    
+                    try:
+                        EV_scaler = float(vals["-SCALER-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV).luma2rgb()
+                        else:
+                            filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
+                    else:
+                        filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_EV"))
+                    select(None, tiles)
+            
+        case "Rank Order (ER)":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
+                        [sg.Text("ER:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Rank Order (ER) Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    window_size = int(vals["-WSIZE-"])
+                    ER =  int(vals["-ER-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().rank_order_ER(window_size=window_size, ER=ER).luma2rgb()
+                        else:
+                            filtered_img = selected.img.rank_order_ER(window_size=window_size, ER=ER)
+                    else:
+                        filtered_img = selected.img.rank_order_ER(window_size=window_size, ER=ER)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_ER"))
+                    select(None, tiles)
+        
+        case "Wiener":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                # this section was generated using Cluade
+                is_rgb = selected.img.mode == "RGB"
+                BLURS = {
+                    "-GAUSS-":   ("gaussian", "-GAUSS_OPTS-",   {"sigma": "-SIGMA-"}),
+                    "-MOTION-":  ("motion",   "-MOTION_OPTS-",  {"length": "-LENGTH-", "angle": "-ANGLE-"}),
+                    "-DEFOCUS-": ("defocus",  "-DEFOCUS_OPTS-", {"radius": "-RADIUS-"}),
+                }
+
+                def row(label, key, default):
+                    return [sg.Text(f"{label}:", size=(7, 1)), sg.Input(default, key=key, size=(8, 1))]
+
+                layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                    [sg.Radio("Gaussian", group_id="BLUR_GROUP", default=True, key="-GAUSS-",   enable_events=True),
+                     sg.Radio("Motion",   group_id="BLUR_GROUP",               key="-MOTION-",  enable_events=True),
+                     sg.Radio("Defocus",  group_id="BLUR_GROUP",               key="-DEFOCUS-", enable_events=True)],
+                    row("Alpha", "-ALPHA-", 0.001),
+                    [sg.pin(sg.Column([row("Sigma", "-SIGMA-", 1)],
+                                      key="-GAUSS_OPTS-"))],
+                    [sg.pin(sg.Column([row("Length", "-LENGTH-", 3), row("Angle", "-ANGLE-", 90)],
+                                      key="-MOTION_OPTS-", visible=False))],
+                    [sg.pin(sg.Column([row("Radius", "-RADIUS-", 3)],
+                                      key="-DEFOCUS_OPTS-", visible=False))],
+                    button_row("Ok", "Cancel"),
+                ]
+
+                win = sg.Window("Wiener Filter", layout, keep_on_top=True, modal=True)
+                params = None
+                while True:
+                    event, vals = win.read()
+                    if event in (sg.WIN_CLOSED, "Cancel"):
+                        break
+                    if event in BLURS:
+                        for radio, (_, col_key, _) in BLURS.items():
+                            win[col_key].update(visible=(radio == event))
+                    if event == "Ok":
+                        radio = next(r for r in BLURS if vals[r])
+                        blur, _, inputs = BLURS[radio]
+                        try:
+                            params = {"blur": blur, "alpha": float(vals["-ALPHA-"])}
+                            params.update({name: int(vals[key]) for name, key in inputs.items()})
+                            break
+                        except ValueError:
+                            sg.popup_error("All fields must be numbers.", keep_on_top=True)
+                win.close()
+                
+                channel = "L" if vals["-CHANNEL-"] else "RGB"
+                if params is not None:
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().wiener(**params).luma2rgb()
+                        else:
+                            filtered_img = selected.img.wiener(**params)
+                    else:
+                        filtered_img = selected.img.wiener(**params)
+
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_wiener"))
+                    select(None, tiles)
+            
+        case "Gaussian::noise":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Sigma"), sg.Input(default_text=0.1, key="-STDFACTOR-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Gaussian Noise Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        std_factor =  float(vals["-STDFACTOR-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_noise(std_factor=std_factor, noise="gaussian").luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
+                    else:
+                        filtered_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
+
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_noise"))
+                    select(None, tiles)
+        
+        case "Salt and Pepper":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Salt & Pepper Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        p = float(vals["-PROB-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_noise(p=p, noise="salt and pepper").luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_noise(p=p, noise="salt and pepper")
+                    else:
+                        filtered_img = selected.img.apply_noise(p=p, noise="salt and pepper")
+
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_s&p_impulse"))
+                    select(None, tiles)
+
+        case "Bipolar":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
+                        [sg.Text("n1:"), sg.Input(default_text=0, key="-N1-", size=(4, 1)),
+                         sg.Text("n2"), sg.Input(default_text=255, key="-N2-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Bipolar Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        p = float(vals["-PROB-"].strip())
+                        n1 = int(vals["-N1-"].strip())
+                        n2 = int(vals["-N2-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_noise(p=p, n1=n1, n2=n2, noise="bipolar").luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
+                    else:
+                        filtered_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
+
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_bipolar"))
+                    select(None, tiles)
+
+        case "Random":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
+                        [sg.Text("Min:"), sg.Input(default_text=0, key="-MIN-", size=(4, 1)),
+                         sg.Text("Max"), sg.Input(default_text=255, key="-MAX-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Random Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        p = float(vals["-PROB-"].strip())
+                        n_min = int(vals["-MIN-"].strip())
+                        n_max = int(vals["-MAX-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random").luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
+                    else:
+                        filtered_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
+                    select(None, tiles)
+
+        case "Gaussian::blur":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                values = [round(i * 0.05, 2) for i in range(1, 101)]
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Sigma"), sg.Spin(values, initial_value=1.0, key="-SIGMA-", readonly=True, size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    std = float(vals["-SIGMA-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_blur(std=std, blur="gaussian", mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
+                    else:
+                        filtered_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_gaussian_blur"))
+                    select(None, tiles)
+        
+        case "Motion":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Length:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-LENGTH-", readonly=True, size=(4, 1))],
+                        [sg.Text("Angle:"), sg.Spin(list(range(0, 360, 5)), initial_value=90, key="-ANGLE-", readonly=True, size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-MODE-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Motion Blur Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    length = int(vals["-LENGTH-"])
+                    angle = int(vals["-ANGLE-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_blur(length=length, angle=angle, blur="motion", mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
+                    else:
+                        filtered_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_motion_blur"))
+                    select(None, tiles)
+
+        case "Defocus":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,     key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                     key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Radius:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-RADIUS-", readonly=True, size=(4, 1))],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True,           key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                         key="-MODE-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Defocus Blur Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    mode   = "frequency" if vals["-MODE-"] else "spatial"
+                    radius = int(vals["-RADIUS-"])
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().apply_blur(radius=radius, blur="defocus", mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
+                    else:
+                        filtered_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
+                    select(None, tiles)
+
+        case "Unsharp Masking":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("K"),    sg.Input(default_text=1.0, key="-K-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Unsharp Mask Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    k = float(vals["-K-"].strip())
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().unsharp_mask(k=k).luma2rgb()
+                        else:
+                            filtered_img = selected.img.unsharp_mask(k=k)
+                    else:
+                        filtered_img = selected.img.unsharp_mask(k=k)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_unsharp_mask"))
+                    select(None, tiles)
+
+        case "Laplace 1":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Downward",  group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")],
+                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+
+                win = sg.Window("Laplce 1 Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    direction = "upward" if vals["-DIRECTION-"] else "downward"
+                    add_mean = True if vals["-ADD MEAN-"] else False
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().laplacian1(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
+                    else:
+                        filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace1_{direction}"))
+                    select(None, tiles)
+
+        case "Laplace 2":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Downward",  group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")],
+                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Laplace 2 Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    direction = "upward" if vals["-DIRECTION-"] else "downward"
+                    add_mean = True if vals["-ADD MEAN-"] else False
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().laplacian2(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                    else:
+                        filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace2_{direction}"))
+                    select(None, tiles)
+
+        case "Directional Laplace":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Horizontal",     group_id="DIRECTION_GROUP", default=True, key="-HORIZONTAL-"),
+                         sg.Radio("Vertical",       group_id="DIRECTION_GROUP",               key="-VERTICAL-"),
+                         sg.Radio("Left Diagonal",  group_id="DIRECTION_GROUP",               key="-LEFT-"),
+                         sg.Radio("Right Diagonal", group_id="DIRECTION_GROUP",               key="-RIGHT-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")],
+                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Directional Laplace Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-HORIZONTAL-"]:
+                        direction = "horizontal"
+                    elif vals["-VERTICAL-"]:
+                        direction = "vertical"
+                    elif vals["-LEFT-"]:
+                        direction = "left_diagonal"
+                    else:
+                        direction = "right_diagonal"
+
+                    add_mean = True if vals["-ADD MEAN-"] else False
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().directional_laplacian(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                    else:
+                        filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_directional_laplace_{direction}"))
+                    select(None, tiles)            
+
+        case "Sobel":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")], 
+                        [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Sobel Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    direction = "horizontal" if vals["-DIRECTION-"] else "vertical"
+                    add_mean = True if vals["-ADD MEAN-"] else False
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().sobel(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                    else:
+                        filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_sobel_{direction}"))
+                    select(None, tiles)
+
+        case "Prewitt":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+
+                        [sg.Text("Add Mean:")], 
+                        [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Prewitt Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    direction = "horizontal" if vals["-DIRECTION-"] else "vertical"
+                    add_mean = True if vals["-ADD MEAN-"] else False
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().prewitt(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                    else:
+                        filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_prewitt_{direction}"))
+                    select(None, tiles)
+
+window.close()
