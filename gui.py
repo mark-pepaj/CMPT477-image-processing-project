@@ -1,5 +1,6 @@
 import io
 import os
+from pathlib import Path
 import numpy as np
 from PIL import Image
 import PySimpleGUI as sg
@@ -221,7 +222,6 @@ while True:
                 dragging = False
 
         case "Import":
-            #file = sg.popup_get_file("Choose a file", file_types=((".png files", "*.png"),), keep_on_top=True)
             file = sg.popup_get_file(
                     "Choose a file", 
                     file_types=(("Image files", "*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.gif *.webp"), ("All files", "*.*"),),
@@ -238,7 +238,9 @@ while True:
                 graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
 
         case "Save":
-            if selected:
+            if not selected:
+                sg.popup("Please select an image")
+            else:
                 save_path = sg.popup_get_file(
                         "Save Image As",
                         save_as=True,
@@ -247,7 +249,7 @@ while True:
                         )
                 if save_path:
                     selected.img.save(save_path)
-                    #sg.popup(f"Saved to:\n{save_path}")
+
         case sg.WIN_CLOSED | "Exit":
             break
 
@@ -259,7 +261,8 @@ while True:
                     sg.popup("Image must be RGB")
                 else:
                     luma_img = selected.img.rgb2luma()
-                    tiles.append(Tile(img=luma_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_L"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=luma_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_L"))
                     select(None, tiles)
 
         case "L to RGB":
@@ -271,7 +274,8 @@ while True:
                         sg.popup("U and V channels needed for conversion")
                     else:
                         rgb_img = selected.img.luma2rgb()
-                        tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_RGB"))
+                        stem = Path(selected.filename).stem
+                        tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                         select(None, tiles)
                 else:
                     sg.popup("Image mode must be L")
@@ -284,7 +288,8 @@ while True:
                     sg.popup("Image mode must be RGB")
                 else:
                     yuv_img = selected.img.rgb2yuv()
-                    tiles.append(Tile(img=yuv_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_YUV"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=yuv_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_YUV"))
                     select(None, tiles)
 
         case "YUV to RGB":
@@ -295,7 +300,8 @@ while True:
                     sg.popup("Image mode must be YUV")
                 else:
                     rgb_img = selected.img.yuv2rgb()
-                    tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_RGB"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                     select(None, tiles)
         
         case "RGB to HSI":
@@ -306,7 +312,8 @@ while True:
                     sg.popup("Image mode must be RGB")
                 else:
                     hsi_img = selected.img.rgb2hsi()
-                    tiles.append(Tile(img=hsi_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_HSI"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=hsi_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_HSI"))
                     select(None, tiles)
 
         case "HSI to RGB":
@@ -315,7 +322,8 @@ while True:
                     sg.popup("Image mode must be HSI")
                 else:
                     rgb_img = selected.img.hsi2rgb()
-                    tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_RGB"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                     select(None, tiles)
 
         case "Split":
@@ -326,9 +334,10 @@ while True:
                     sg.popup("Cannot split image with one channel")
                 else:
                     c1, c2, c3 = selected.img.split_channels()
-                    tiles.append(Tile(img=c1, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{c1.mode}"))
-                    tiles.append(Tile(img=c2, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{c2.mode}"))
-                    tiles.append(Tile(img=c3, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{c3.mode}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=c1, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{c1.mode}"))
+                    tiles.append(Tile(img=c2, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{c2.mode}"))
+                    tiles.append(Tile(img=c3, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{c3.mode}"))
                     select(None, tiles) 
 
         case "Combine":
@@ -356,7 +365,8 @@ while True:
                     else:
                         c1, c2, c3 = (t.img for t in chosen)
                         combined_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
-                        tiles.append(Tile(img=combined_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_{combined_img.mode}"))
+                        stem = Path(selected.filename).stem
+                        tiles.append(Tile(img=combined_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}{c2.mode}{c3.mode}"))
                         select(None, tiles)
 
         case "Zero Pad":
@@ -374,7 +384,8 @@ while True:
                 if event == "Ok":
                     pad_width = int(vals["-PWIDTH-"])
                     padded_img = selected.img.pad(pad_width=pad_width, mode="zero")
-                    tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_zeros"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_zeros"))
                     select(None, tiles)
 
         case "Mirror":
@@ -392,7 +403,8 @@ while True:
                 if event == "Ok":
                     pad_width = int(vals["-PWIDTH-"])
                     padded_img = selected.img.pad(pad_width=pad_width, mode="mirror")
-                    tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_mirror"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_mirror"))
                     select(None, tiles)
 
         case "Apodization":
@@ -463,7 +475,8 @@ while True:
                     else:
                         histogram_img = selected.img.histogram()
                         suffix = selected.img.mode
-                    tiles.append(Tile(img=histogram_img, x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_hist_{suffix}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=histogram_img, x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_hist_{suffix}"))
 
         case "Compare Two Images":
             if len(tiles) < 2:
@@ -663,14 +676,16 @@ while True:
                                     filtered_img = selected.img.linear_convolution_with_window(W)
                             else:
                                 filtered_img = selected.img.linear_convolution_with_window(W)
-                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                        stem = Path(selected.filename).stem
+                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_linear_convolution"))
                         select(None, tiles)
                 elif event == "Load From File":
                     file = sg.popup_get_file("Choose a file", file_types=((".txt files", "*.txt"),), keep_on_top=True)
                     if file:
                         W = load_W_from_file(file)
                         filtered_img = selected.img.linear_convolution_with_window(W)
-                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                        stem = Path(selected.filename).stem
+                        tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_linear_convolution"))
                         select(None, tiles)
         
         case "Mean Filter":
@@ -700,7 +715,8 @@ while True:
                             filtered_img = selected.img.mean_filter(window_size=window_size)
                     else:
                         filtered_img = selected.img.mean_filter(window_size=window_size)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_mean_filter"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_mean_filter"))
                     select(None, tiles)
         
         case "Smart Mean (Gaussian Filter)":
@@ -739,7 +755,8 @@ while True:
                             filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
                     else:
                         filtered_img = selected.img.gaussian_mean(window_size=window_size, std=sigma, mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_linear_convolution"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_linear_convolution"))
                     select(None, tiles)
 
         case "Median Filter":
@@ -768,7 +785,8 @@ while True:
                             filtered_img = selected.img.median_filter(window_size=window_size)
                     else:
                         filtered_img = selected.img.median_filter(window_size=window_size)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_median"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_median"))
                     select(None, tiles)
         
         case "Differential Rank Impulse Detector (DRID)":
@@ -818,7 +836,8 @@ while True:
                         filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER)
                 else:
                     filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER)
-                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid_{mode}"))
+                stem = Path(selected.filename).stem
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_drid_{mode}"))
                 select(None, tiles)
 
         case "Rank Order (EV)":
@@ -860,7 +879,8 @@ while True:
                             filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
                     else:
                         filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_EV"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_rank_order_EV"))
                     select(None, tiles)
             
         case "Rank Order (ER)":
@@ -892,7 +912,8 @@ while True:
                             filtered_img = selected.img.rank_order_ER(window_size=window_size, ER=ER)
                     else:
                         filtered_img = selected.img.rank_order_ER(window_size=window_size, ER=ER)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_rank_order_ER"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_rank_order_ER"))
                     select(None, tiles)
         
         case "Wiener":
@@ -957,7 +978,8 @@ while True:
                     else:
                         filtered_img = selected.img.wiener(**params)
 
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_wiener"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_wiener"))
                     select(None, tiles)
             
         case "Gaussian::noise":
@@ -991,7 +1013,8 @@ while True:
                     else:
                         noisy_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
 
-                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_noise"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_gaussian_noise"))
                     select(None, tiles)
         
         case "Salt and Pepper":
@@ -1025,7 +1048,8 @@ while True:
                     else:
                         noisy_img = selected.img.apply_noise(p=p, noise="salt and pepper")
 
-                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_s&p_impulse"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_s&p_impulse"))
                     select(None, tiles)
 
         case "Bipolar":
@@ -1063,7 +1087,8 @@ while True:
                     else:
                         noisy_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
 
-                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_bipolar"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_bipolar"))
                     select(None, tiles)
 
         case "Random":
@@ -1100,7 +1125,8 @@ while True:
                             noisy_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
                     else:
                         noisy_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
-                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_random_impulse"))
                     select(None, tiles)
 
         case "Speckle":
@@ -1134,7 +1160,8 @@ while True:
                     else:
                         noisy_img = selected.img.apply_noise(std_factor=sigma)
 
-                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_speckle"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_speckle"))
                     select(None, tiles)
 
         case "Gaussian::blur":
@@ -1169,7 +1196,8 @@ while True:
                             blurred_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
                     else:
                         blurred_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
-                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_gaussian_blur"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_gaussian_blur"))
                     select(None, tiles)
         
         case "Motion":
@@ -1205,7 +1233,8 @@ while True:
                             blurred_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
                     else:
                         blurred_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
-                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_motion_blur"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_motion_blur"))
                     select(None, tiles)
 
         case "Defocus":
@@ -1239,7 +1268,8 @@ while True:
                             blurred_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
                     else:
                         blurred_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
-                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_defocus_blur"))
                     select(None, tiles)
 
         case "Unsharp Masking":
@@ -1269,7 +1299,8 @@ while True:
                             filtered_img = selected.img.unsharp_mask(k=k)
                     else:
                         filtered_img = selected.img.unsharp_mask(k=k)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_unsharp_mask"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_unsharp_mask"))
                     select(None, tiles)
 
         case "Laplace 1":
@@ -1310,7 +1341,8 @@ while True:
                             filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
                     else:
                         filtered_img = selected.img.laplacian1(direction=direction, add_mean=add_mean, mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace1_{direction}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_laplace1_{direction}"))
                     select(None, tiles)
 
         case "Laplace 2":
@@ -1350,7 +1382,8 @@ while True:
                             filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
                     else:
                         filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace2_{direction}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_laplace2_{direction}"))
                     select(None, tiles)
 
         case "Directional Laplace":
@@ -1400,7 +1433,8 @@ while True:
                             filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
                     else:
                         filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_directional_laplace_{direction}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_directional_laplace_{direction}"))
                     select(None, tiles)            
 
         case "Sobel":
@@ -1440,7 +1474,8 @@ while True:
                             filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
                     else:
                         filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_sobel_{direction}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_sobel_{direction}"))
                     select(None, tiles)
 
         case "Prewitt":
@@ -1481,7 +1516,8 @@ while True:
                             filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
                     else:
                         filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_prewitt_{direction}"))
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_prewitt_{direction}"))
                     select(None, tiles)
 
 window.close()
