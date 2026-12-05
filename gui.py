@@ -1114,7 +1114,7 @@ while True:
                         [sg.Text("Channel(s):")],
                         [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
                          sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
-                        [sg.Text("Sigma:"), sg.Input(default_text=0.01, key="-SIGMA-", size=(4, 1))],
+                        [sg.Text("Sigma:"), sg.Input(default_text=0.1, key="-SIGMA-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Speckle Noise Parameters", layout, keep_on_top=True, modal=True)
