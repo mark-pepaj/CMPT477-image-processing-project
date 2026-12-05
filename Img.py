@@ -124,6 +124,16 @@ class Img:
         return psnr
     
     @staticmethod
+    def BSNR(blurry_img: "Img", deblurred_img: "Img"):
+        if blurry_img.mode == "RGB":
+            noise = blurry_img.rgb2luma().rank_order_EV()
+        else:
+            noise = blurry_img.rank_order_EV()
+
+        noise_variance = Img.local_variance(noise.img.reshape(-1))
+        return 10 * np.log10(((blurry_img.img - deblurred_img.img)**2).sum() / (deblurred_img.size * noise_variance))
+
+    @staticmethod
     def ISNR(original_img: "Img", blurry_img: "Img", deblurred_img: "Img"):
         return 10 * np.log10(((original_img.img - blurry_img.img)**2).sum() / ((original_img.img - deblurred_img.img)**2).sum())
 
@@ -466,6 +476,8 @@ class Img:
                 bottom_edge = np.flipud(padded_img[(-1 - pad_width) : -1, :])
                 padded_img = np.append(top_edge, padded_img, axis=0)
                 padded_img = np.append(padded_img, bottom_edge, axis=0)
+            case "apodize":
+                pass
 
         if return_object:
             padded_img = Img(img=padded_img, mode=self.mode)
@@ -543,21 +555,26 @@ class Img:
                 for j in range(self.width):
                     # cut a window
                     window = img[i:window_size+i, j:window_size+j, k]
-                    flat = window.reshape(-1)
+                    #flat = window.reshape(-1)
 
                     # the center pixel and its neighbors come from the unsorted window
-                    center_pixel = flat[center_index]
-                    neighbors = np.delete(flat, center_index)
+
+                    center_pixel = window.reshape(-1)[center_index]
+
+                    #center_pixel = flat[center_index]
+                    #neighbors = np.delete(flat, center_index)
 
                     # get the variational series of the window
                     variational_series, _ = self.get_variational_series(window)
 
-                    ev = EV_scaler * self.local_std(neighbors) if adaptive_EV else EV
+                    EV = EV_scaler * self.local_std(variational_series) if adaptive_EV else EV
+                    #EV = EV_scaler * self.local_std(neighbors) if adaptive_EV else EV
 
                     # still sorted, and always contains the center pixel, so never empty
-                    EV_interval = variational_series[np.abs(center_pixel - variational_series) <= ev]
+                    EV_interval = variational_series[np.abs(center_pixel - variational_series) <= EV]
 
-                    filtered_img[i, j, k] = self.window_median(EV_interval)
+                    #filtered_img[i, j, k] = self.window_median(EV_interval)
+                    filtered_img[i, j, k] = self.local_mean(EV_interval)
 
         filtered_img = Img(img=filtered_img, mode=self.mode) 
         filtered_img.uv = None if self.uv is None else self.uv.copy()
@@ -567,11 +584,11 @@ class Img:
 
 
     def rank_order_ER(self, window_size=3, ER=4):
-        if ER <= 0 or ER > (window_size**2 // 2):
+        if ER < 0 or ER > (window_size**2 // 2):
             ER = window_size**2 // 2
 
         filtered_img = self.img.copy()
-        img = self.pad(pad_width=window_size//2, return_object=False)
+        img = self.pad(pad_width=window_size//2, mode="mirror", return_object=False)
 
         for k in range(self.channels):
             for i in range(self.height):
@@ -580,15 +597,9 @@ class Img:
                     variational_series, indices = self.get_variational_series(window)
                     center_pixel_rank = np.where(indices == (window_size**2)//2)[0][0]
 
-                    ER_interval = []
-                    for v in range(len(variational_series)):
-                        # if absolute value of R(pixel of interest) - the rank (k) of the elements in the variational series
-                        # is within the threshold then append k to the er interval
-                        if np.abs(center_pixel_rank - v) <= ER:
-                            ER_interval.append(variational_series[v])
-
-                    # get the median of the er interval
-                    filtered_img[i, j, k] = ER_interval[len(ER_interval) // 2]
+                    ranks = np.arange(variational_series.shape[0])
+                    ER_interval = variational_series[np.abs(center_pixel_rank - ranks) <= ER]
+                    filtered_img[i, j, k] = self.window_median(ER_interval)
 
         filtered_img = Img(img=filtered_img, mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
@@ -659,7 +670,7 @@ class Img:
 
 
     # differential rank impulse detector with filter
-    def drid(self, r=2, s=10, mode="median", window_size=3, kernel=None, iterations=1):
+    def drid(self, r=2, s=10, mode="median", window_size=3, kernel=None, iterations=1, ER=4):
         # make a copy of the image to avoid mutating the original image
         filtered_img = self.img.copy() 
 
@@ -669,6 +680,8 @@ class Img:
 
         # kernel used to replace detected impulses (unused for median)
         match mode:
+            case "rank_order_er":
+                W = None
             case "median":
                 W = None
             case "mean":
@@ -709,10 +722,14 @@ class Img:
                             continue
                         
                         if difference >= s:
-                            if W is None:
+                            if mode == "median":
                                 filtered_img[i, j, k] = variational_series[median_index]
-                            else:
+                            elif mode in ("mean", "smart mean", "linear convolution"):
                                 filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
+                            elif mode == "rank_order_er":
+                                variational_series_ranks = np.arange(variational_series.shape[0])
+                                ER_interval = variational_series[np.abs(center_pixel_rank - variational_series_ranks) <= ER]
+                                filtered_img[i, j, k] = self.window_median(ER_interval)
 
         filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()

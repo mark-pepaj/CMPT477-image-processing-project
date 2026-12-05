@@ -209,6 +209,7 @@ while True:
                             (top_left_x, top_left_y), _ = graph.get_bounding_box(selected.bar)
                             x_off, y_off = mouse_x - top_left_x, mouse_y - top_left_y
                         else:
+                            tiles.remove(selected)
                             selected.delete_figures()
                             selected = None
                 else:
@@ -332,7 +333,7 @@ while True:
 
         case "Combine":
             if len(tiles) < 3:
-                sg.popup("Three Images Needed to Compare")
+                sg.popup("Three Images Needed to Combine")
             else:
                 is_rgb = selected.img.mode == "RGB"
                 names = [t.filename for t in tiles]
@@ -532,7 +533,54 @@ while True:
                             break
 
         case "Show BSNR":
-            pass
+            if len(tiles) < 2:
+                sg.popup("Two Images Needed to Compare")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
+
+                layout = [
+                        [sg.Text("Blurred Image:", size=(15, 1)),
+                         sg.Combo(names, default_value=selected.filename if selected else None, key="-BLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Text("Deblurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Push(), sg.Radio("L", group_id="CHANNEL_GROUP",   default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",          group_id="CHANNEL_GROUP",                 key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    chosen = [by_name.get(vals[k]) for k in ("-BLURRED-", "-DEBLURRED-")]
+                    if None in chosen:
+                        sg.popup("Please Select 3 Images")
+                    else:
+                        blurry, deblurred = (t.img for t in chosen)
+                        all_rgb = all(im.mode == "RGB" for im in (blurry, deblurred))
+                       
+                        if channel == "L":
+                            if all_rgb:
+                                bsnr = Img.BSNR(blurry_img=blurry.rgb2luma(), deblurred_img=deblurred.rgb2luma())
+                            else:
+                                bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
+                        else:
+                            bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
+
+                    layout = [
+                            [sg.Text(f"BSNR: {np.round(bsnr, 4)}")],
+                            button_row("Ok"),
+                            ]
+                    win = sg.Window("BSNR", layout, keep_on_top=True, modal=True)
+                    while True:
+                        event, vals = win.read()
+                        if event in (sg.WIN_CLOSED, "Ok"):
+                            break
+                    win.close()
 
         case "Show ISNR":
             if len(tiles) < 3:
