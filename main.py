@@ -174,7 +174,7 @@ window = sg.Window("Image Processor", layout, location=(0, 0), keep_on_top=True,
 graph = window["-GRAPH-"]
 
 tiles = []
-spawn_x = 30
+spawn_x = 30 
 spawn_y = 10
 selected = None
 dragging = False
@@ -376,9 +376,127 @@ while True:
             else:
                 sg.popup("Two Images Needed to Compare") 
         case "Show BSNR":
-            pass
+            if len(tiles) >= 2:
+                if selected:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event != "-GRAPH-":
+                            continue
+
+                        figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                        if not figure:
+                            break
+                        for t in tiles:
+                            if figure[-1] in t.figures():
+                                selected2 = t
+                                break
+                        if selected2 is not None:
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+
+                            is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                            layout = [
+                                    [sg.Text("Channel(s):")],
+                                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                                    button_row("Ok", "Cancel"),
+                                    #[sg.Button("Ok"), sg.Button("Cancel")],
+                                    ]
+                            win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                            event, vals = win.read()
+                            win.close()
+
+                            if event == "Ok":
+                                channel = "L" if vals["-CHANNEL-"] else "RGB"
+                                if channel == "L":
+                                    if is_rgb:
+                                        mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma())
+                                    else:
+                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+                                else:
+                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+
+                                layout = [
+                                        [sg.Text(f"MSE:  {np.round(mse,  4)}")],
+                                        [sg.Text(f"RMSE: {np.round(rmse, 4)}")],
+                                        [sg.Text(f"PSNR: {np.round(psnr, 4)}")],
+                                        button_row("Ok"),
+                                        #[sg.Button("Ok")],
+                                        ]
+                            win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
+                            while True:
+                                event, vals = win.read()
+                                if event in (sg.WIN_CLOSED, "Ok"):
+                                    break
+                            win.close()
+
+                            graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightgray", outline="gray")
+                            break
+                else:
+                    sg.popup("Select an Image First") 
+            else:
+                sg.popup("Two Images Needed to Compare") 
         case "Show ISNR":
-            pass
+            if len(tiles) < 3:
+                sg.popup("Three Images Needed to Compare")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
+
+                layout = [
+                        [sg.Text("Ideal Image:", size=(15, 1)),
+                         sg.Combo(names, default_value=selected.filename if selected else None, key="-IDEAL-", readonly=True, size=(30, 1))],
+                        [sg.Text("Blurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-BLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Text("Deblurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Push(), sg.Radio("L", group_id="CHANNEL_GROUP",   default=True, key="-CHANNEL-"),
+                         sg.Radio("RGB",          group_id="CHANNEL_GROUP",                 key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    
+                    chosen = [by_name.get(vals[k]) for k in ("-IDEAL-", "-BLURRED-", "-DEBLURRED-")]
+                    if None in chosen:
+                        sg.popup("Please Select 3 Images")
+                    else:
+                        ideal, blurry, deblurred = (t.img for t in chosen)
+                        all_rgb = all(im.mode == "RGB" for im in (ideal, blurry, deblurred))
+                        
+                        if channel == "L":
+                            if all_rgb:
+                                isnr = Img.ISNR(original_img=ideal.rgb2luma(), blurry_img=blurry.rgb2luma(), deblurred_img=deblurred.rgb2luma())
+                            else:
+                                isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
+                        else:
+                            isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
+
+                    layout = [
+                            [sg.Text(f"ISNR: {np.round(isnr, 4)}")],
+                            button_row("Ok"),
+                            ]
+                    win = sg.Window("ISNR", layout, keep_on_top=True, modal=True)
+                    while True:
+                        event, vals = win.read()
+                        if event in (sg.WIN_CLOSED, "Ok"):
+                            break
+                    win.close()
         case "Linear Convolution w/ Window":
             if selected:
                 is_rgb = selected.img.mode == "RGB"
@@ -463,7 +581,6 @@ while True:
                         [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
                          sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
                         button_row("Ok", "Cancel"),
-                        #[sg.Button("Ok"), sg.Button("Cancel")],
                         ]
                 win = sg.Window("Smart Mean Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -521,43 +638,92 @@ while True:
             if selected:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):"), sg.Radio("L", group_id="CHANNEL_GROUP", default=True, key="-CHANNEL-"),
-                         sg.Radio("RGB",                       group_id="CHANNEL_GROUP",               key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
-                        [sg.Text("Filter:")],
-                        [sg.Push(), sg.Radio("Rank Order EV",  group_id="FILTER_MODE",   default=True, key="-RANK_ORDER_EV-"),
-                         sg.Radio("Median",                    group_id="FILTER_MODE",                 key="-MEDIAN-"), sg.Push()],
-                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
-                        [sg.Text("r: "),          sg.Spin(list(range(1, 256, 1)), initial_value=3,     key="-R-",     readonly=True, size=(4, 1))],
-                        [sg.Text("s:"),           sg.Spin(list(range(1, 256, 1)), initial_value=10,    key="-S-",     readonly=True, size=(4, 1))],
-                        [sg.Text("Iterations:"),  sg.Spin(list(range(1, 256, 1)), initial_value=1,     key="-ITERS-", readonly=True, size=(4, 1))],
-                        button_row("Ok", "Cancel"),
-                        ]
-                win = sg.Window("DRID Parameters", layout, keep_on_top=True, modal=True)
-                event, vals = win.read()
-                win.close()
+                    [sg.Text("Channel(s):"), sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                    [sg.Text("Filter:")],
+                    [sg.Push(), sg.Radio("Rank Order ER",  group_id="FILTER_MODE",   default=True, key="-RANK_ORDER_ER-", enable_events=True),
+                     sg.Radio("Median",                    group_id="FILTER_MODE",                 key="-MEDIAN-",        enable_events=True), sg.Push()],
+                    [sg.pin(sg.Column([[sg.Text("ER:", size=(10, 1)), sg.Spin(list(range(0, 100)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))]], key="-ER_OPTS-", visible=True))],
+                    [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
+                    [sg.Text("r: "),          sg.Spin(list(range(1, 256, 1)), initial_value=3,     key="-R-",     readonly=True, size=(4, 1))],
+                    [sg.Text("s:"),           sg.Spin(list(range(1, 256, 1)), initial_value=10,    key="-S-",     readonly=True, size=(4, 1))],
+                    [sg.Text("Iterations:"),  sg.Spin(list(range(1, 256, 1)), initial_value=1,     key="-ITERS-", readonly=True, size=(4, 1))],
+                    button_row("Ok", "Cancel"),
+                ]
+                win = sg.Window("DRID Filter", layout, keep_on_top=True, modal=True)
+                while True:
+                    event, vals = win.read()
+                    if event in (sg.WIN_CLOSED, "Cancel"):
+                        break
+                    if event in ("-RANK_ORDER_ER-", "-MEDIAN-"):
+                        win["-ER_OPTS-"].update(visible=vals["-RANK_ORDER_ER-"])
 
-                if event == "Ok":
-                    window_size = int(vals["-WSIZE-"])
-                    r           = int(vals["-R-"])
-                    s           = int(vals["-S-"])
-                    iterations  = int(vals["-ITERS-"])
-                    channel     = "L" if vals["-CHANNEL-"] else "RGB"
-                    if vals["-RANK_ORDER_EV-"]:
-                        mode = "rank order ev"
-                    elif vals["-MEDIAN-"]:
-                        mode = "median"
-                                        
-                    if channel == "L":
-                        if is_rgb:
-                            filtered_img = selected.img.rgb2luma().drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations).luma2rgb()
-                        else:
-                            filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations)
+                    if event == "Ok":
+                        window_size = int(vals["-WSIZE-"])
+                        r           = int(vals["-R-"])
+                        s           = int(vals["-S-"])
+                        iterations  = int(vals["-ITERS-"])
+                        channel     = "L" if vals["-CHANNEL-"] else "RGB"
+                        if vals["-RANK_ORDER_ER-"]:
+                            mode = "rank_order_er"
+                            ER = int(vals["-ER-"])
+                            ER = window_size**2 // 2 if ER > window_size**2 else ER
+                        elif vals["-MEDIAN-"]:
+                            mode = "median"
+                        break
+                win.close()                
+                if channel == "L":
+                    if is_rgb:
+                        filtered_img = selected.img.rgb2luma().drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER).luma2rgb()
                     else:
-                        filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid"))
-                    select(None, tiles)
+                        filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER)
+                else:
+                    filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations, ER=ER)
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid_{mode}"))
+                select(None, tiles)
             else:
-                sg.popup("No Image Selected") 
+                sg.popup("No Image Selected")
+
+#            if selected:
+#                is_rgb = selected.img.mode == "RGB"
+#                layout = [
+#                        [sg.Text("Channel(s):"), sg.Radio("L", group_id="CHANNEL_GROUP", default=True, key="-CHANNEL-"),
+#                         sg.Radio("RGB",                       group_id="CHANNEL_GROUP",               key="-CHANNEL-", disabled=not is_rgb), sg.Push()],
+#                        [sg.Text("Filter:")],
+#                        [sg.Push(), sg.Radio("Rank Order ER",  group_id="FILTER_MODE",   default=True, key="-RANK_ORDER_ER-"),
+#                         sg.Radio("Median",                    group_id="FILTER_MODE",                 key="-MEDIAN-"), sg.Push()],
+#                        [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3,     key="-WSIZE-", readonly=True, size=(4, 1))],
+#                        [sg.Text("r: "),          sg.Spin(list(range(1, 256, 1)), initial_value=3,     key="-R-",     readonly=True, size=(4, 1))],
+#                        [sg.Text("s:"),           sg.Spin(list(range(1, 256, 1)), initial_value=10,    key="-S-",     readonly=True, size=(4, 1))],
+#                        [sg.Text("Iterations:"),  sg.Spin(list(range(1, 256, 1)), initial_value=1,     key="-ITERS-", readonly=True, size=(4, 1))],
+#                        button_row("Ok", "Cancel"),
+#                        ]
+#                win = sg.Window("DRID Parameters", layout, keep_on_top=True, modal=True)
+#                event, vals = win.read()
+#                win.close()
+#
+#                if event == "Ok":
+#                    window_size = int(vals["-WSIZE-"])
+#                    r           = int(vals["-R-"])
+#                    s           = int(vals["-S-"])
+#                    iterations  = int(vals["-ITERS-"])
+#                    channel     = "L" if vals["-CHANNEL-"] else "RGB"
+#                    if vals["-RANK_ORDER_ER-"]:
+#                        mode = "rank_order_er"
+#                    elif vals["-MEDIAN-"]:
+#                        mode = "median"
+#                                        
+#                    if channel == "L":
+#                        if is_rgb:
+#                            filtered_img = selected.img.rgb2luma().drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations).luma2rgb()
+#                        else:
+#                            filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations)
+#                    else:
+#                        filtered_img = selected.img.drid(r=r, s=s, mode=mode, window_size=window_size, iterations=iterations)
+#                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_drid_{mode}"))
+#                    select(None, tiles)
+#            else:
+#                sg.popup("No Image Selected") 
         case "Rank Order (EV)":
             if selected:
                 is_rgb = selected.img.mode == "RGB"
@@ -572,7 +738,6 @@ while True:
                         [sg.Text("EV:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-EV-", readonly=True, size=(4, 1))],
                         [sg.Text("EV Scaler:"),   sg.Input(default_text=1, key="-SCALER-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
-                        #[sg.Button("Ok"),         sg.Button("Cancel")],
                         ]
                 win = sg.Window("Rank Order (EV) Parameters", layout, keep_on_top=True, modal=True)
                 event, vals = win.read()
@@ -1138,4 +1303,3 @@ while True:
             else:
                 sg.popup("No Image Selected") 
 window.close()
-
