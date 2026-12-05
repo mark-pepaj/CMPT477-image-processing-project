@@ -136,15 +136,16 @@ background_color = "#FFFFFF"
 # configure the menu
 menu_def = [
         ['File', ['Import', 'Save', 'Exit']],
-        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB']],
-        ['Split/Combine', ['Split', 'Combine']],
-        ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
+        ['Split/Combine', ['Split', 'Combine']],
+        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB']],
+        ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
         ['Sharpening', ['Unsharp Masking']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
         ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', ['Speckle']]],
         ['Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
+        ['Operations', ['Add Two Images', 'Subtract Two Images']],
         ]
 
 
@@ -447,7 +448,13 @@ while True:
                     if event in (sg.WIN_CLOSED, "Ok"):
                         break
                     if event in ("-RGB-", "-L-"):
-                        img = selected.img.rgb2luma() if vals["-L-"] else selected.img
+                        if vals["-L-"]:
+                            if is_rgb:
+                                img = selected.img.rgb2luma()
+                            else:
+                                img = selected.img
+                        else:
+                            img = selected.img
                         for key, text in stat_lines(img).items():
                             win[key].update(text) 
                 win.close()
@@ -1519,5 +1526,120 @@ while True:
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_prewitt_{direction}"))
                     select(None, tiles)
+        case "Add Two Images":
+            if len(tiles) < 2:
+                sg.popup("Two images needed")
+            else:
+                if not selected:
+                    sg.popup("Please select an image")
+                else:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event == "-GRAPH-" and selected2 is None:
+                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                            if not figure:
+                                break
+                            for t in tiles:
+                                if figure[-1] in t.figures():
+                                    selected2 = t
+                                    break
+                            if selected2 is None:
+                                break
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
+                            break
+                    if selected2 is not None:
+                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                        layout = [
+                                [sg.Text("Channel(s):")],
+                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
+                                button_row("Ok", "Cancel"),
+                                ]
+                        win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                        event, vals = win.read()
+                        win.close()
+
+                        if event == "Ok":
+                            if vals["-L-"] and is_rgb:
+                                new_img = Img(img=(selected.img.rgb2luma().img + selected2.img.rgb2luma().img - selected.img.rgb2luma().mean()), mode=selectedimg.img.rgb2luma().mode)
+                            else:
+                                new_img = Img(img=(selected.img.img + selected2.img.img - selected.img.mean()), mode=selected.img.mode)
+
+                            stem = Path(selected.filename).stem
+                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_added"))
+
+                    for t in (selected, selected2):
+                        if t is not None:
+                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
+                    dragging = False
+                    select(None, tiles)
+
+        case "Subtract Two Images":
+            if len(tiles) < 2:
+                sg.popup("Two images needed")
+            else:
+                if not selected:
+                    sg.popup("Please select an image")
+                else:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event == "-GRAPH-" and selected2 is None:
+                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                            if not figure:
+                                break
+                            for t in tiles:
+                                if figure[-1] in t.figures():
+                                    selected2 = t
+                                    break
+                            if selected2 is None:
+                                break
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
+                            break
+                    if selected2 is not None:
+                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                        layout = [
+                                [sg.Text("Channel(s):")],
+                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
+                                button_row("Ok", "Cancel"),
+                                ]
+                        win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                        event, vals = win.read()
+                        win.close()
+
+                        if event == "Ok":
+                            if vals["-L-"] and is_rgb:
+                                new_img = Img(img=(selected.img.rgb2luma().img - selected2.img.rgb2luma().img + selected.img.rgb2luma().mean()), mode=selected.img.rgb2luma().mode)
+                            else:
+                                new_img = Img(img=(selected.img.img - selected2.img.img + selected.img.mean()), mode=selected.img.mode)
+
+                            stem = Path(selected.filename).stem
+                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_subtracted"))
+
+                    for t in (selected, selected2):
+                        if t is not None:
+                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
+                    dragging = False
+                    select(None, tiles)                        
 
 window.close()

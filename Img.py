@@ -1,9 +1,11 @@
+import io
 import os
 import numpy as np
 import random
 import math
 from PIL import Image
 import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 
 
 class Img:
@@ -164,31 +166,39 @@ class Img:
         return mse, rmse, psnr
 
 
-    # get the histogram of an image
-    # can display it with show=True
-    # can save it by specifying a save_path
-    def histogram(self, show=False, save_path=None):
+    # get the histogram of an image as an object of Img
+    def histogram(self):
         histogram = np.zeros((self.channels, 256), dtype=int)
 
         for k in range(self.channels):
             for i in range(self.height):
                 for j in range(self.width):
-                    histogram[k, np.clip(int(self.img[i, j, k]), 0, 255)] += 1
+                    histogram[k, np.clip(int(round(self.img[i, j, k])), 0, 255)] += 1
+        
+        dpi = 75
+        fig = Figure(figsize=(self.width / dpi, self.height / dpi), dpi=dpi)
+        ax = fig.subplots()
+        x = np.arange(256)
+        
+        if self.mode == "RGB":
+            for k, color in enumerate(("red", "green", "blue")):
+                ax.fill_between(x, histogram[k], step="mid", color=color, alpha=0.3)
+                ax.step(x, histogram[k], where="mid", color=color, linewidth=0.8, label=color[0].upper())
+            ax.legend()
+        else:
+            ax.fill_between(x, histogram[0], step="mid", color="gray", alpha=0.3)
+            ax.step(x, histogram[0], where="mid", color="gray", linewidth=0.8, label="L")
 
-            if not show and save_path is None:
-                continue
-            fig = plt.figure()
-            plt.bar(np.arange(256), histogram[k], label=f"channel {k}")
-            plt.xlabel('Intensities')
-            plt.ylabel('Frequency')
+        ax.set_xlim(0, 255)
+        ax.set_xlabel("Intensity")
+        ax.set_ylabel("Frequency")
+        fig.tight_layout()
 
-            if save_path is not None:
-                plt.savefig(save_path)
-            if show:
-                plt.show()
-            plt.close(fig)
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png")
+        buf.seek(0)
 
-        return histogram
+        return Img(img=np.array(Image.open(buf)), mode=self.mode)
     
 
     # compute and print the stats of an image
@@ -589,8 +599,8 @@ class Img:
                     # still sorted, and always contains the center pixel, so never empty
                     EV_interval = variational_series[np.abs(center_pixel - variational_series) <= EV]
 
-                    #filtered_img[i, j, k] = self.window_median(EV_interval)
-                    filtered_img[i, j, k] = self.local_mean(EV_interval)
+                    filtered_img[i, j, k] = self.window_median(EV_interval)
+                    #filtered_img[i, j, k] = self.local_mean(EV_interval)
 
         filtered_img = Img(img=filtered_img, mode=self.mode) 
         filtered_img.uv = None if self.uv is None else self.uv.copy()
