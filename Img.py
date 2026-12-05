@@ -129,8 +129,8 @@ class Img:
             noise = blurry_img.rgb2luma().rank_order_EV()
         else:
             noise = blurry_img.rank_order_EV()
-
-        noise_variance = Img.local_variance(noise.img.reshape(-1))
+    
+        noise_variance = Img.local_variance((blurry_img.img - noise.img).reshape(-1))
         return 10 * np.log10(((blurry_img.img - deblurred_img.img)**2).sum() / (deblurred_img.size * noise_variance))
 
     @staticmethod
