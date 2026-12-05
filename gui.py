@@ -73,13 +73,13 @@ class Tile:
         self.bar_x_i = x
         self.bar_y_i = y 
 
-        self.bar_x_f = self.img.height + self.bar_x_i + self.pad
+        self.bar_x_f = self.img.width + self.bar_x_i + self.pad
         self.bar_y_f = self.bar_x_i 
 
         self.square_x_i = self.bar_x_i
         self.square_y_i = self.bar_x_i
-        self.square_x_f = self.img.height + self.bar_x_i + self.pad
-        self.square_y_f = self.img.width  + self.bar_x_i + self.pad 
+        self.square_x_f = self.img.width   + self.bar_x_i + self.pad
+        self.square_y_f = self.img.height  + self.bar_x_i + self.pad 
 
         self.image_x = self.bar_x_i + self.pad / 2 
         self.image_y = self.bar_x_i + self.pad / 2
@@ -458,9 +458,12 @@ while True:
 
                 if event == "Ok":
                     if vals["-MODE-"] and is_rgb:
-                        selected.img.rgb2luma().histogram(show=True)
+                        histogram_img = selected.img.rgb2luma().histogram()
+                        suffix = "L"
                     else:
-                        selected.img.histogram(show=True)
+                        histogram_img = selected.img.histogram()
+                        suffix = selected.img.mode
+                    tiles.append(Tile(img=histogram_img, x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_hist_{suffix}"))
 
         case "Compare Two Images":
             if len(tiles) < 2:
@@ -478,60 +481,55 @@ while True:
                         cmp_event, cmp_values = window.read()
                         if cmp_event == sg.WIN_CLOSED:
                             break
-                        if cmp_event != "-GRAPH-":
-                            continue
-
-                        figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
-                        if not figure:
-                            break
-                        for t in tiles:
-                            if figure[-1] in t.figures():
-                                selected2 = t
+                        if cmp_event == "-GRAPH-" and selected2 is None:
+                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                            if not figure:
                                 break
-                        if selected2 is not None:
+                            for t in tiles:
+                                if figure[-1] in t.figures():
+                                    selected2 = t
+                                    break
+                            if selected2 is None:
+                                break
                             graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
                             graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
-
-                            is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
-                            layout = [
-                                    [sg.Text("Channel(s):")],
-                                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
-                                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
-                                    button_row("Ok", "Cancel"),
-                                    ]
-                            win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
-                            event, vals = win.read()
-                            win.close()
-
-                            if event == "Ok":
-                                channel = "L" if vals["-CHANNEL-"] else "RGB"
-                                if channel == "L":
-                                    if is_rgb:
-                                        mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma())
-                                    else:
-                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
-                                else:
-                                        mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
-
-                                layout = [
-                                        [sg.Text(f"MSE:  {np.round(mse,  4)}")],
-                                        [sg.Text(f"RMSE: {np.round(rmse, 4)}")],
-                                        [sg.Text(f"PSNR: {np.round(psnr, 4)}")],
-                                        button_row("Ok"),
-                                        ]
-                            win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
-                            while True:
-                                event, vals = win.read()
-                                if event in (sg.WIN_CLOSED, "Ok"):
-                                    break
-                            win.close()
-
-                            graph.TKCanvas.itemconfig(selected.bar,    fill="lightgray", outline="gray")
-                            graph.TKCanvas.itemconfig(selected.square, fill="lightgray", outline="gray")
-                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightgray", outline="gray")
-                            graph.TKCanvas.itemconfig(selected2.square, fill="lightgray", outline="gray")
+                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
                             break
+                    if selected2 is not None:
+                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                        layout = [
+                                [sg.Text("Channel(s):")],
+                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
+                                button_row("Ok", "Cancel"),
+                                ]
+                        win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                        event, vals = win.read()
+                        win.close()
 
+                        if event == "Ok":
+                            if vals["-L-"] and is_rgb:
+                                mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma())
+                            else:
+                                mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+
+                            layout = [
+                                    [sg.Text(f"MSE:  {np.round(mse,  4)}")],
+                                    [sg.Text(f"RMSE: {np.round(rmse, 4)}")],
+                                    [sg.Text(f"PSNR: {np.round(psnr, 4)}")],
+                                    button_row("Ok"),
+                                    ]
+                            win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
+                            win.read()
+                            win.close()
+
+                    for t in (selected, selected2):
+                        if t is not None:
+                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
+                    dragging = False
+                    select(None, tiles)
+                        
         case "Show BSNR":
             if len(tiles) < 2:
                 sg.popup("Two Images Needed to Compare")
