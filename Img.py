@@ -903,16 +903,16 @@ class Img:
     # uses the kernels taken from the lecture slides
     # can add mean if desired
     # works in spatial and frequency, frequency is faster so its default
-    def laplacian_lines(self, direction="right diagonal", add_mean=False, mode="frequency"):
-        assert direction in ("right diagonal", "horizontal", "vertical", "left diagonal"), f"laplacian_lines() expects a direction in (right diagonal, horizontal, vertical, left diagonal), {direction} was given"
+    def directional_laplacian(self, direction="right_diagonal", add_mean=False, mode="frequency"):
+        assert direction in ("right_diagonal", "horizontal", "vertical", "left_diagonal"), f"laplacian_lines() expects a direction in (right_diagonal, horizontal, vertical, left_diagonal), {direction} was given"
         match direction:
-            case "right diagonal":
+            case "right_diagonal":
                 W = np.array([[2, -1, -1], [-1, 2, -1], [-1, -1, 2]])
             case "horizontal":
                 W = np.array([[-1, -1, -1], [2, 2, 2], [-1, -1, -1]])
             case "vertical":
                 W = np.array([[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]])
-            case "left diagonal":
+            case "left_diagonal":
                 W = np.array([[-1, -1, 2], [-1, 2, -1], [2, -1, -1]])
         enhanced_img = self.linear_convolution_with_window(W, mode=mode)
         if add_mean:

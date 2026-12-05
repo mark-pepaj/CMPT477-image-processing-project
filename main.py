@@ -141,7 +141,7 @@ menu_def = [
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Sharpening', ['Unsharp Masking']],
-        ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Sobel', 'Prewitt']],
+        ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
         ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'],]],
         ['Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
         ]
@@ -1320,6 +1320,56 @@ while True:
                         filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_laplace2_{direction}"))
                     select(None, tiles)
+
+        case "Directional Laplace":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Direction:")],
+                        [sg.Radio("Horizontal",     group_id="DIRECTION_GROUP", default=True, key="-HORIZONTAL-"),
+                         sg.Radio("Vertical",       group_id="DIRECTION_GROUP",               key="-VERTICAL-"),
+                         sg.Radio("Left Diagonal",  group_id="DIRECTION_GROUP",               key="-LEFT-"),
+                         sg.Radio("Right Diagonal", group_id="DIRECTION_GROUP",               key="-RIGHT-")],
+                        [sg.Text("Mode:")],
+                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")],
+                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Directional Laplace Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-HORIZONTAL-"]:
+                        direction = "horizontal"
+                    elif vals["-VERTICAL-"]:
+                        direction = "vertical"
+                    elif vals["-LEFT-"]:
+                        direction = "left_diagonal"
+                    else:
+                        direction = "right_diagonal"
+
+                    add_mean = True if vals["-ADD MEAN-"] else False
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    mode = "frequency" if vals["-MODE-"] else "spatial"
+                    
+                    if channel == "L":
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().directional_laplacian(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
+                        else:
+                            filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                    else:
+                        filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_directional_laplace_{direction}"))
+                    select(None, tiles)            
 
         case "Sobel":
             if not selected:
