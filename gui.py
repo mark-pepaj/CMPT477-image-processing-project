@@ -142,7 +142,7 @@ menu_def = [
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Sharpening', ['Unsharp Masking']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
-        ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'],]],
+        ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', ['Speckle']]],
         ['Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
         ]
 
@@ -987,13 +987,13 @@ while True:
 
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_noise(std_factor=std_factor, noise="gaussian").luma2rgb()
+                            noisy_img = selected.img.rgb2luma().apply_noise(std_factor=std_factor, noise="gaussian").luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
+                            noisy_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
                     else:
-                        filtered_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
+                        noisy_img = selected.img.apply_noise(std_factor=std_factor, noise="gaussian")
 
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_noise"))
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_gaussian_noise"))
                     select(None, tiles)
         
         case "Salt and Pepper":
@@ -1021,13 +1021,13 @@ while True:
 
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_noise(p=p, noise="salt and pepper").luma2rgb()
+                            noisy_img = selected.img.rgb2luma().apply_noise(p=p, noise="salt and pepper").luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_noise(p=p, noise="salt and pepper")
+                            noisy_img = selected.img.apply_noise(p=p, noise="salt and pepper")
                     else:
-                        filtered_img = selected.img.apply_noise(p=p, noise="salt and pepper")
+                        noisy_img = selected.img.apply_noise(p=p, noise="salt and pepper")
 
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_s&p_impulse"))
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_s&p_impulse"))
                     select(None, tiles)
 
         case "Bipolar":
@@ -1059,13 +1059,13 @@ while True:
 
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_noise(p=p, n1=n1, n2=n2, noise="bipolar").luma2rgb()
+                            noisy_img = selected.img.rgb2luma().apply_noise(p=p, n1=n1, n2=n2, noise="bipolar").luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
+                            noisy_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
                     else:
-                        filtered_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
+                        noisy_img = selected.img.apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
 
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_bipolar"))
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_bipolar"))
                     select(None, tiles)
 
         case "Random":
@@ -1097,12 +1097,46 @@ while True:
 
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random").luma2rgb()
+                            noisy_img = selected.img.rgb2luma().apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random").luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
+                            noisy_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
                     else:
-                        filtered_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
+                        noisy_img = selected.img.apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_random_impulse"))
+                    select(None, tiles)
+
+        case "Speckle":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Sigma:"), sg.Input(default_text=0.01, key="-SIGMA-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Speckle Noise Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        sigma = float(vals["-SIGMA-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            noisy_img = selected.img.rgb2luma().apply_noise(std_factor=sigma).luma2rgb()
+                        else:
+                            noisy_img = selected.img.apply_noise(std_factor=sigma)
+                    else:
+                        noisy_img = selected.img.apply_noise(std_factor=sigma)
+
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", "")}_speckle"))
                     select(None, tiles)
 
         case "Gaussian::blur":
@@ -1132,12 +1166,12 @@ while True:
 
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_blur(std=std, blur="gaussian", mode=mode).luma2rgb()
+                            blurred_img = selected.img.rgb2luma().apply_blur(std=std, blur="gaussian", mode=mode).luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
+                            blurred_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
                     else:
-                        filtered_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_gaussian_blur"))
+                        blurred_img = selected.img.apply_blur(std=std, blur="gaussian", mode=mode)
+                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_gaussian_blur"))
                     select(None, tiles)
         
         case "Motion":
@@ -1168,12 +1202,12 @@ while True:
                     
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_blur(length=length, angle=angle, blur="motion", mode=mode).luma2rgb()
+                            blurred_img = selected.img.rgb2luma().apply_blur(length=length, angle=angle, blur="motion", mode=mode).luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
+                            blurred_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
                     else:
-                        filtered_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_motion_blur"))
+                        blurred_img = selected.img.apply_blur(length=length, angle=angle, blur="motion", mode=mode)
+                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_motion_blur"))
                     select(None, tiles)
 
         case "Defocus":
@@ -1202,12 +1236,12 @@ while True:
                     
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().apply_blur(radius=radius, blur="defocus", mode=mode).luma2rgb()
+                            blurred_img = selected.img.rgb2luma().apply_blur(radius=radius, blur="defocus", mode=mode).luma2rgb()
                         else:
-                            filtered_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
+                            blurred_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
                     else:
-                        filtered_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
+                        blurred_img = selected.img.apply_blur(radius=radius, blur="defocus", mode=mode)
+                    tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_defocus_blur"))
                     select(None, tiles)
 
         case "Unsharp Masking":

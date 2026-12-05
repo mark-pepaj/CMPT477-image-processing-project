@@ -416,6 +416,22 @@ class Img:
                 pixel_value = random.randint(n_min, n_max)
                 noisy_img[x, y, k] = pixel_value 
         return noisy_img
+
+
+    def speckle_noise(self, std_factor=0.05):
+        mean = self.mean()
+        sigma = std_factor * self.std()
+
+        a = mean - (sigma * 12**0.5)
+        b = mean + (sigma * 12**0.5)
+        
+        noise = np.random.uniform(low=a, high=b, size=(self.height, self.width))
+        noisy_img = (self.img[:, :, 0] * noise) / self.mean()
+        noisy_img = Img(img=noisy_img, mode=self.mode)
+        noisy_img.uv = None if self.uv is None else self.uv.copy()
+
+        return noisy_img
+
     
 
     # applies different types of noise to an image and returns a noisy image as an Img object
