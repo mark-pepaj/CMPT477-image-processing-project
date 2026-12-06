@@ -143,10 +143,10 @@ background_color = "#FFFFFF"
 # configure the menu
 menu_def = [
         ['File', ['Import', 'Save', 'Exit']],
-        ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR']],
+        ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR', 'Show Magnitude Spectrum (2D)', 'Show Magnitude Spectrum (3D)']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Split/Combine', ['Split', 'Combine']],
-        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'FFT']],
+        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'Spatial to FFT', 'FFT to Spatial']],
         ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
         ['Sharpening', ['Unsharp Masking']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
@@ -336,16 +336,29 @@ while True:
                     tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                     select(None, tiles)
     
-        case "FFT":
+        case "Spatial to FFT":
             if not selected:
                 sg.popup("Please select an image")
             else:
-                img_fft = selected.img.to_fft()
-                stem = Path(selected.filename).stem
-                tiles.append(Tile(img=img_fft, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_FFT"))
-                select(None, tiles)
+                if selected.img.mode not in ("RGB", "R", "G", "B", "L"):
+                    sg.popup("Image must be in spatial domain")
+                else:
+                    img_fft = selected.img.spatial2fft()
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=img_fft, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_FFT"))
+                    select(None, tiles)
 
-
+        case "FFT to Spatial":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                if selected.img.mode not in ("FFT", "FR", "FG", "FB"):
+                    sg.popup("Image must be in frequency domain")
+                else:
+                    spatial_img = selected.img.fft2spatial()
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=spatial_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_spatial"))
+                    select(None, tiles)
 
         case "Split":
             if not selected:
@@ -671,6 +684,63 @@ while True:
                         if event in (sg.WIN_CLOSED, "Ok"):
                             break
                     win.close()
+
+        case "Show Magnitude Spectrum (2D)":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+
+                layout = [
+                        [sg.Text("Mode:")],
+                        [sg.Radio("L",   group_id="MODE_GROUP", default="True", key="-MODE-"),
+                         sg.Radio("RGB", group_id="MODE_GROUP",                 key="-MODE-", disabled=not is_rgb)],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Mode", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    if vals["-MODE-"] and is_rgb:
+                        magnitude_img = selected.img.rgb2luma().magnitude_spectrum(dimensions=2)
+                    else:
+                        magnitude_img = selected.img.magnitude_spectrum(dimensions=2)
+                        suffix = selected.img.mode
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=magnitude_img, x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_2d_mag_spec"))
+
+        case "Show Magnitude Spectrum (3D)":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+
+                layout = [
+                        [sg.Text("Mode:")],
+                        [sg.Radio("L",   group_id="MODE_GROUP", default="True", key="-L-"),
+                         sg.Radio("RGB", group_id="MODE_GROUP",                 key="-RGB-", disabled=not is_rgb)],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Mode", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    stem = Path(selected.filename).stem
+                    if vals["-L-"] and is_rgb:
+                        plots = selected.img.rgb2luma().magnitude_spectrum(dimensions=3)
+                    else:
+                        plots = selected.img.magnitude_spectrum(dimensions=3)
+
+                    if len(plots) > 1:
+                        title = ["R", "G", "B"]
+                    else:
+                        title = ["L"]
+
+                    for p in range(len(plots)):
+                        tiles.append(Tile(img=plots[p], x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{title[p]}"))
+                    select(None, tiles)
 
         case "Linear Convolution w/ Window":
             if not selected:

@@ -23,7 +23,11 @@ class Img:
         self.width = self.img.shape[1]
         self.size = self.height * self.width
         self.channels = self.img.shape[2]
+
+        if mode == "N/A":
+            mode = Image.fromarray(np.clip(np.round(img), 0, 255).astype(np.uint8).squeeze()).mode
         self.mode = mode
+
         self.dtype = dtype
         # save the uv from YUV, so that a Y image can be restored to YUV
         self.uv = None
@@ -199,7 +203,40 @@ class Img:
         fig.savefig(buf, format="png")
         buf.seek(0)
 
-        return Img(img=np.array(Image.open(buf)), mode=self.mode)
+        return Img(img=np.array(Image.open(buf)), mode=self.mode, dtype=self.dtype)
+
+    def magnitude_spectrum(self, dimensions=2):
+        if self.mode not in ("FFT", "FR", "FG", "FB"):
+            img = self.spatial2fft().img
+        else:
+            img = self.img.copy()
+
+        magnitude = np.log1p(np.abs(np.fft.fftshift(img, axes=(0, 1))))
+        magnitude = (magnitude - magnitude.min()) / (np.ptp(magnitude) + 1e-12) * 255
+        magnitude = np.round(magnitude).astype(np.uint8).squeeze()
+        magnitude = magnitude.reshape(magnitude.shape[0], magnitude.shape[1], -1)
+
+        if dimensions == 2:
+            return Img(img=magnitude.squeeze(), mode=self.mode, dtype=self.dtype)
+        
+        plots = []
+        x = np.arange(magnitude.shape[0])
+        y = np.arange(magnitude.shape[1])
+        for k in range(self.channels):
+            X, Y = np.meshgrid(y, x)
+            fig = Figure(figsize=(5, 5))
+            ax = fig.add_subplot(projection="3d")
+
+            # 3D plot of the magnitude spectrum
+            ax.plot_surface(X, Y, magnitude[:, :, k], cmap="viridis", rcount=128, ccount=128, linewidth=0)
+
+            buf = io.BytesIO()
+            fig.savefig(buf, format="png")
+            buf.seek(0)
+            plots.append(Img(img=np.array(Image.open(buf)), mode=self.mode, dtype=self.dtype))
+
+        return plots
+        
     
 
     # compute and print the stats of an image
@@ -1126,6 +1163,10 @@ class Img:
         img = np.stack((c1.img, c2.img, c3.img), axis=2)
         return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}", dtype=dtype)
 
-    def to_fft(self):
+    def spatial2fft(self):
         img_fft = np.fft.fft2(self.img, axes=(0, 1))
         return Img(img=img_fft, mode="FFT", dtype=np.complex64)
+
+    def fft2spatial(self):
+        spatial_img = np.fft.ifft2(self.img, axes=(0, 1)).real
+        return Img(img=spatial_img, mode="N/A", dtype=np.float64)
