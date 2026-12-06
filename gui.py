@@ -64,7 +64,14 @@ class Tile:
             self.pil = Image.open(img_path)
             self.img = Img(img_path=img_path, mode=self.pil.mode)
         elif img is not None and img_path is None:
-            self.pil = Image.fromarray(np.clip(np.round(img.img.squeeze()), 0, 255).astype(np.uint8))
+            if img.mode in ("FFT", "FR", "FG", "FB"):
+                magnitude = np.log1p(np.abs(np.fft.fftshift(img.img, axes=(0, 1))))
+                magnitude = (magnitude - magnitude.min()) / (np.ptp(magnitude) + 1e-12) * 255
+                magnitude = np.round(magnitude).astype(np.uint8).squeeze()
+
+                self.pil = Image.fromarray(magnitude)
+            else:
+                self.pil = Image.fromarray(np.clip(np.round(img.img.squeeze()), 0, 255).astype(np.uint8))
             self.img = img
 
         self.size = (int(self.img.width), int(self.img.height))
@@ -139,7 +146,7 @@ menu_def = [
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Split/Combine', ['Split', 'Combine']],
-        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB']],
+        ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'FFT']],
         ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
         ['Sharpening', ['Unsharp Masking']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
@@ -318,7 +325,9 @@ while True:
                     select(None, tiles)
 
         case "HSI to RGB":
-            if selected:
+            if not selected:
+                sg.popup("Please select an image")
+            else:
                 if selected.img.mode != "HSI":
                     sg.popup("Image mode must be HSI")
                 else:
@@ -326,6 +335,17 @@ while True:
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                     select(None, tiles)
+    
+        case "FFT":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                img_fft = selected.img.to_fft()
+                stem = Path(selected.filename).stem
+                tiles.append(Tile(img=img_fft, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_FFT"))
+                select(None, tiles)
+
+
 
         case "Split":
             if not selected:
@@ -529,9 +549,9 @@ while True:
 
                         if event == "Ok":
                             if vals["-L-"] and is_rgb:
-                                mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma())
+                                mse, rmse, psnr = selected.img.rgb2luma().compare(comparison_img=selected2.img.rgb2luma(), stats=[])
                             else:
-                                mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img)
+                                mse, rmse, psnr = selected.img.compare(comparison_img=selected2.img, stats=[])
 
                             layout = [
                                     [sg.Text(f"MSE:  {np.round(mse,  4)}")],
@@ -860,8 +880,9 @@ while True:
                         [sg.Text("Adaptive EV:")],
                         [sg.Radio("True",         group_id="ADAPTIVE_EV", default=True, key="-ADAPTIVE-"),
                          sg.Radio("False",        group_id="ADAPTIVE_EV",               key="-ADAPTIVE-")],
-                        [sg.Text("EV:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-EV-", readonly=True, size=(4, 1))],
+                        [sg.Text("EV:"),          sg.Input(default_text=25, key="-EV-", size=(4, 1))],
                         [sg.Text("EV Scaler:"),   sg.Input(default_text=1, key="-SCALER-", size=(4, 1))],
+                        [sg.Text("Iterations:"),  sg.Input(default_text=1, key="-ITERS-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Rank Order (EV) Parameters", layout, keep_on_top=True, modal=True)
@@ -870,22 +891,24 @@ while True:
 
                 if event == "Ok":
                     window_size = int(vals["-WSIZE-"])
-                    EV =  int(vals["-EV-"])
+                    #EV =  int(vals["-EV-"])
                     channel = "L" if vals["-CHANNEL-"] else "RGB"
                     adaptive_EV = True if vals["-ADAPTIVE-"] else False
                     
                     try:
+                        EV = int(vals["-EV-"].strip())
                         EV_scaler = float(vals["-SCALER-"].strip())
+                        iterations = int(vals["-ITERS-"].strip())
                     except ValueError:
                         sg.popup_error("Please enter a valid number")
 
                     if channel == "L":
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV).luma2rgb()
+                            filtered_img = selected.img.rgb2luma().rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV, iterations=iterations).luma2rgb()
                         else:
-                            filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
+                            filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV, iterations=iterations)
                     else:
-                        filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV)
+                        filtered_img = selected.img.rank_order_EV(window_size=window_size, EV=EV, EV_scaler=EV_scaler, adaptive_EV=adaptive_EV, iterations=iterations)
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_rank_order_EV"))
                     select(None, tiles)
@@ -1564,7 +1587,7 @@ while True:
                                  sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
                                 button_row("Ok", "Cancel"),
                                 ]
-                        win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                        win = sg.Window("Add Two Images", layout, keep_on_top=True, modal=True)
                         event, vals = win.read()
                         win.close()
 
@@ -1622,7 +1645,7 @@ while True:
                                  sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
                                 button_row("Ok", "Cancel"),
                                 ]
-                        win = sg.Window("Comapare Two Images", layout, keep_on_top=True, modal=True)
+                        win = sg.Window("Subtract Two Images", layout, keep_on_top=True, modal=True)
                         event, vals = win.read()
                         win.close()
 

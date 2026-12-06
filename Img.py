@@ -11,19 +11,20 @@ from matplotlib.figure import Figure
 class Img:
     # constructor takes either a path to an image file or an image as a numpy array,
     # and the mode of the image (RGB, HSI, YUV, R, G, B, H, S, etc. etc.)
-    def __init__(self, img_path=None, img=None, mode=None):
+    def __init__(self, img_path=None, img=None, mode=None, dtype=np.float64):
         assert img_path is not None or img is not None, "Img needs path to image file, img_path, or image array, img, none given."
         if img_path is not None and img is None:
             img = np.array(Image.open(img_path)).astype(np.float64)
          
         # img is reshaped so that 3D images stay the same but 2D images are shaped as (:, :, 1)
         # this allows functions to easily process 3D images and 2D images by looping over the channels
-        self.img = np.asarray(img, dtype=np.float64).reshape(img.shape[0], img.shape[1], -1).copy()
+        self.img = np.asarray(img, dtype=dtype).reshape(img.shape[0], img.shape[1], -1).copy()
         self.height = self.img.shape[0]
         self.width = self.img.shape[1]
         self.size = self.height * self.width
         self.channels = self.img.shape[2]
         self.mode = mode
+        self.dtype = dtype
         # save the uv from YUV, so that a Y image can be restored to YUV
         self.uv = None
 
@@ -156,12 +157,12 @@ class Img:
             else:
                 psnr[k] = 20 * np.log10(255 / rmse[k])
         
-        #if "MSE" in stats:
-        #    print(f"MSE:  {mse}")
-        #if "RMSE" in stats:
-        #    print(f"RMSE: {rmse}")
-        #if "PSNR" in stats:
-        #    print(f"PSNR: {psnr}")
+        if "MSE" in stats:
+            print(f"MSE:  {mse}")
+        if "RMSE" in stats:
+            print(f"RMSE: {rmse}")
+        if "PSNR" in stats:
+            print(f"PSNR: {psnr}")
 
         return mse, rmse, psnr
 
@@ -229,7 +230,7 @@ class Img:
         # image must be RGB
         assert self.mode == "RGB", "rgb2yuv() expected an RGB image"
         
-        yuv_img = Img(img=self.img.copy(), mode="YUV")
+        yuv_img = Img(img=self.img.copy(), mode="YUV", dtype=self.dtype)
         yuv = np.array([
             [0.299,     0.587,    0.114],
             [-0.14713, -0.28886,  0.436],
@@ -248,7 +249,7 @@ class Img:
         # image must be YUV
         assert self.mode == "YUV", "yuv2rgb() expected a YUV image"
         
-        rgb_img = Img(img=self.img.copy(), mode="RGB")
+        rgb_img = Img(img=self.img.copy(), mode="RGB", dtype=self.dtype)
         inv_yuv = np.array([
             [1,  0,        1.13983],
             [1, -0.39465, -0.5806],
@@ -282,7 +283,7 @@ class Img:
         # image must contain the .uv attribute which is passed down from rgb2luma(), without it the image cannot be restored
         assert self.uv is not None, "luma2rgb() expected self.uv from rgb2luma()"
 
-        yuv_img = Img(img=np.concatenate([self.img, self.uv], axis=-1), mode="YUV")
+        yuv_img = Img(img=np.concatenate([self.img, self.uv], axis=-1), mode="YUV", dtype=self.dtype)
         rgb_img = yuv_img.yuv2rgb()
 
         return rgb_img
@@ -317,7 +318,7 @@ class Img:
                 I[i, j] = (total) / 3
 
         H = H / 360 
-        hsi_img = Img(img=np.stack([H, S, I], axis=-1), mode="HSI")
+        hsi_img = Img(img=np.stack([H, S, I], axis=-1), mode="HSI", dtype=self.dtype)
         hsi_img.channels = 3
 
         return hsi_img
@@ -353,7 +354,7 @@ class Img:
                     B[i, j] = I[i, j] * (1 + ((S[i, j] * np.cos(np.radians(h))) / (np.cos(np.radians(60 - h)))))
                     R[i, j] = 3 * I[i, j] - (G[i, j] + B[i, j])
 
-        rgb_img = Img(img=np.stack([R, G, B], axis=-1) * 255, mode="RGB")
+        rgb_img = Img(img=np.stack([R, G, B], axis=-1) * 255, mode="RGB", dtype=self.dtype)
         rgb_img.channels = 3
         return rgb_img
 
@@ -456,25 +457,25 @@ class Img:
                 for k in range(self.channels):
                     noise_model = self.gaussian_noise(mean=mean[k], std=sigma)
                     noisy_img[:, :, k] = np.clip(np.round(noisy_img[:, :, k] + noise_model - mean[k]), 0, 255)
-                noisy_img = Img(img=noisy_img, mode=self.mode)
+                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
 
             case "salt and pepper":
                 noisy_img = self.salt_and_pepper_impulse_noise(p=p)
-                noisy_img = Img(img=noisy_img, mode=self.mode)
+                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
 
             case "bipolar":
                 noisy_img = self.bipolar_impulse_noise(p=p, n1=n1, n2=n2)
-                noisy_img = Img(img=noisy_img, mode=self.mode)
+                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
 
             case "random":
                 noisy_img = self.random_impulse_noise(p=p, n_min=n_min, n_max=n_max)
-                noisy_img = Img(img=noisy_img, mode=self.mode)
+                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
 
@@ -506,7 +507,7 @@ class Img:
                 pass
 
         if return_object:
-            padded_img = Img(img=padded_img, mode=self.mode)
+            padded_img = Img(img=padded_img, mode=self.mode, dtype=self.dtype)
             padded_img.uv = None if self.uv is None else self.uv.copy()
             return padded_img
 
@@ -530,7 +531,7 @@ class Img:
                 G = np.fft.fft2(self.img, axes=(0, 1))
                 filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real
 
-        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img 
     
@@ -567,7 +568,7 @@ class Img:
 
     # takes window size; can use fixed EV or adaptive EV
     # can also scale the EV with EV_scaler
-    def rank_order_EV(self, window_size=3, EV=25, EV_scaler=1, adaptive_EV=True):
+    def rank_order_EV(self, window_size=3, EV=25, EV_scaler=1, adaptive_EV=True, iterations=1):
         # make a copy of the noisy image
         filtered_img = self.img.copy()
         # pad the image
@@ -576,33 +577,25 @@ class Img:
         # index of the center pixel in the flattened (unsorted) window
         center_index = (window_size**2) // 2
 
-        for k in range(self.channels):
-            for i in range(self.height):
-                for j in range(self.width):
-                    # cut a window
-                    window = img[i:window_size+i, j:window_size+j, k]
-                    #flat = window.reshape(-1)
+        for _ in range(iterations):
+            for k in range(self.channels):
+                for i in range(self.height):
+                    for j in range(self.width):
+                        # cut a window
+                        window = img[i:window_size+i, j:window_size+j, k]
 
-                    # the center pixel and its neighbors come from the unsorted window
+                        # the center pixel and its neighbors come from the unsorted window
+                        center_pixel = window.reshape(-1)[center_index]
 
-                    center_pixel = window.reshape(-1)[center_index]
+                        # get the variational series of the window
+                        variational_series, _ = self.get_variational_series(window)
+                        EV = EV_scaler * self.local_std(variational_series) if adaptive_EV else EV
 
-                    #center_pixel = flat[center_index]
-                    #neighbors = np.delete(flat, center_index)
+                        # still sorted, and always contains the center pixel, so never empty
+                        EV_interval = variational_series[np.abs(center_pixel - variational_series) <= EV]
+                        filtered_img[i, j, k] = self.local_mean(EV_interval)
 
-                    # get the variational series of the window
-                    variational_series, _ = self.get_variational_series(window)
-
-                    EV = EV_scaler * self.local_std(variational_series) if adaptive_EV else EV
-                    #EV = EV_scaler * self.local_std(neighbors) if adaptive_EV else EV
-
-                    # still sorted, and always contains the center pixel, so never empty
-                    EV_interval = variational_series[np.abs(center_pixel - variational_series) <= EV]
-
-                    filtered_img[i, j, k] = self.window_median(EV_interval)
-                    #filtered_img[i, j, k] = self.local_mean(EV_interval)
-
-        filtered_img = Img(img=filtered_img, mode=self.mode) 
+        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype) 
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -627,7 +620,7 @@ class Img:
                     ER_interval = variational_series[np.abs(center_pixel_rank - ranks) <= ER]
                     filtered_img[i, j, k] = self.window_median(ER_interval)
 
-        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -690,7 +683,7 @@ class Img:
                     # set the pixel at the center of the window to the median value
                     filtered_img[i, j, k] = median
 
-        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -757,7 +750,7 @@ class Img:
                                 ER_interval = variational_series[np.abs(center_pixel_rank - variational_series_ranks) <= ER]
                                 filtered_img[i, j, k] = self.window_median(ER_interval)
 
-        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -782,6 +775,11 @@ class Img:
                     Image.fromarray(np.round(np.clip(self.img[:, :, k] + 128, 0, 255)).astype(np.uint8)).show()
             case "Y" | "U" | "V":
                     Image.fromarray(np.round(np.clip(self.img.squeeze() + 128, 0, 255)).astype(np.uint8)).show()
+            case "FFT" | "FR" | "FG" | "FB":
+                magnitude = np.log1p(np.abs(np.fft.fftshift(self.img, axes=(0, 1))))
+                magnitude = (magnitude - magnitude.min()) / (np.ptp(magnitude) + 1e-12) * 255
+                magnitude = np.round(magnitude).astype(np.uint8).squeeze()
+                Image.fromarray(magnitude).show()
             case _:
                 print(f"show() doesn't support mode {self.mode}")
     
@@ -808,6 +806,11 @@ class Img:
                     Image.fromarray(to_uint8(self.img[:, :, k] + 128)).save(f"{stem}_{self.mode[k]}{ext}")
             case "U" | "V":
                 Image.fromarray(to_uint8(self.img.squeeze() + 128)).save(save_path)
+            case "FFT" | "FR" | "FG" | "FB":
+                magnitude = np.log1p(np.abs(np.fft.fftshift(self.img, axes=(0, 1))))
+                magnitude = (magnitude - magnitude.min()) / (np.ptp(magnitude) + 1e-12) * 255
+                magnitude = np.round(magnitude).astype(np.uint8).squeeze()
+                Image.fromarray(magnitude).save(save_path)
             case _:
                 print(f"save() doesn't support mode {self.mode}")
 
@@ -887,7 +890,7 @@ class Img:
             K = Img(img=self.img[:, :, k].squeeze() - rank_order_img[:, :, k].squeeze(), mode="L").variance() / var[k].squeeze()
             filtered_img[:, :, k] = np.fft.ifft2((H_conj / (np.abs(H**2) + alpha * K)) * G).real
 
-        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -1063,31 +1066,31 @@ class Img:
 
 
     # takes a new min and new max, and the max an intensity can be (for uint8, 256 is max)
-    def equalize_histogram(self, new_min=0, new_max=255, max_val=256):
-        # H/S/I channels live in [0, 1]; everything else in [0, 255]
-        scale = 255 if self.mode in ("H", "S", "I") else 1
-        indices = np.clip(np.round(self.img * scale), 0, max_val - 1).astype(int)
-
-        # get the a histogram
-        histogram = Img(img=indices, mode=self.mode).histogram(show=False)[0]
-
-        # perform histogram equalization according to the algorithm, by building a mapping from original pixel values to new pixel values
-        S = np.zeros(max_val, dtype=float)  
-        d = (new_max - new_min) / self.size
-
-        S[0], S[-1] = new_min + histogram[0] * d, new_max
-        
-        for i in range(1, max_val-1):
-            for j in range(i+1):
-                S[i] += histogram[j]
-            S[i] = S[i] * d + new_min
-
-        S = np.clip(np.round(S), 0, max_val-1)
-        equalized_img = S[indices] / scale
-        equalized_img = Img(img=equalized_img, mode=self.mode)
-        equalized_img.uv = None if self.uv is None else self.uv.copy()
-        # return the histogram equalized image as an object of Img
-        return equalized_img
+#    def equalize_histogram(self, new_min=0, new_max=255, max_val=256):
+#        # H/S/I channels live in [0, 1]; everything else in [0, 255]
+#        scale = 255 if self.mode in ("H", "S", "I") else 1
+#        indices = np.clip(np.round(self.img * scale), 0, max_val - 1).astype(int)
+#
+#        # get the a histogram
+#        histogram = Img(img=indices, mode=self.mode).histogram(show=False)[0]
+#
+#        # perform histogram equalization according to the algorithm, by building a mapping from original pixel values to new pixel values
+#        S = np.zeros(max_val, dtype=float)  
+#        d = (new_max - new_min) / self.size
+#
+#        S[0], S[-1] = new_min + histogram[0] * d, new_max
+#        
+#        for i in range(1, max_val-1):
+#            for j in range(i+1):
+#                S[i] += histogram[j]
+#            S[i] = S[i] * d + new_min
+#
+#        S = np.clip(np.round(S), 0, max_val-1)
+#        equalized_img = S[indices] / scale
+#        equalized_img = Img(img=equalized_img, mode=self.mode)
+#        equalized_img.uv = None if self.uv is None else self.uv.copy()
+#        # return the histogram equalized image as an object of Img
+#        return equalized_img
 
 
     # takes an image and splits the 3d array into 3 seperate arrays and returns them as objects of Img
@@ -1095,22 +1098,34 @@ class Img:
         assert self.channels > 1, "Cannot split a single channel"
         match self.mode:
             case "RGB":
-                c1 = Img(img=self.img[:, :, 0].copy(), mode="R")
-                c2 = Img(img=self.img[:, :, 1].copy(), mode="G")
-                c3 = Img(img=self.img[:, :, 2].copy(), mode="B")
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="R", dtype=self.dtype)
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="G", dtype=self.dtype)
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="B", dtype=self.dtype)
             case "YUV":
-                c1 = Img(img=self.img[:, :, 0].copy(), mode="Y")
-                c2 = Img(img=self.img[:, :, 1].copy(), mode="U")
-                c3 = Img(img=self.img[:, :, 2].copy(), mode="V")
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="Y", dtype=self.dtype)
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="U", dtype=self.dtype)
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="V", dtype=self.dtype)
             case "HSI":
-                c1 = Img(img=self.img[:, :, 0].copy(), mode="H")
-                c2 = Img(img=self.img[:, :, 1].copy(), mode="S")
-                c3 = Img(img=self.img[:, :, 2].copy(), mode="I")
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="H", dtype=self.dtype)
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="S", dtype=self.dtype)
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="I", dtype=self.dtype)
+            case "FFT":
+                c1 = Img(img=self.img[:, :, 0].copy(), mode="FR", dtype=self.dtype)
+                c2 = Img(img=self.img[:, :, 1].copy(), mode="FG", dtype=self.dtype)
+                c3 = Img(img=self.img[:, :, 2].copy(), mode="FB", dtype=self.dtype)
         return c1, c2, c3
 
 
     # takes 3 objects of Img and stacks their arrays; returns an Img object of the stacked array
     @staticmethod
     def combine_channels(c1: "Img", c2: "Img", c3: "Img"):
+        if c1.dtype == c2.dtype and c2.dtype == c3.dtype:
+            dtype = c1.dtype
+        else:
+            dtype = np.float64
         img = np.stack((c1.img, c2.img, c3.img), axis=2)
-        return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}")
+        return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}", dtype=dtype)
+
+    def to_fft(self):
+        img_fft = np.fft.fft2(self.img, axes=(0, 1))
+        return Img(img=img_fft, mode="FFT", dtype=np.complex64)
