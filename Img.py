@@ -480,10 +480,20 @@ class Img:
 
         return noisy_img
 
+
+    def periodic_noise(self, amplitude=30, phase=0, fx=10, fy=0):
+
+        x = np.arange(self.height)
+        y = np.arange(self.width)
+        Y, X = np.meshgrid(x, y)
+
+        sinusoid = amplitude * np.sin(2 * np.pi * (fx * X / self.width + fy * Y / self.height) + phase)
+        noise = self.img.astype(np.float64).squeeze() + sinusoid
+        return noise
     
 
     # applies different types of noise to an image and returns a noisy image as an Img object
-    def apply_noise(self, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, noise="gaussian"):
+    def apply_noise(self, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, amplitude=30, phase=0, fx=10, fy=0, noise="gaussian"):
         match noise:
             case "gaussian":
                 mean = self.mean()
@@ -512,6 +522,11 @@ class Img:
 
             case "random":
                 noisy_img = self.random_impulse_noise(p=p, n_min=n_min, n_max=n_max)
+                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
+                noisy_img.uv = None if self.uv is None else self.uv.copy()
+                return noisy_img
+            case "periodic":
+                noisy_img = self.periodic_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy)
                 noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
