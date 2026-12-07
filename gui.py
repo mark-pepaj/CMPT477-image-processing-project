@@ -141,7 +141,7 @@ W, H = 2048, 1024
 background_color = "#FFFFFF"
 
 # configure the menu
-menu_def = [
+menu = [
         ['File', ['Import', 'Save', 'Exit']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR', 'Show Magnitude Spectrum (2D)', 'Show Magnitude Spectrum (3D)']],
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
@@ -150,9 +150,10 @@ menu_def = [
         ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
         ['Sharpening', ['Unsharp Masking']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
-        ['Noise', ['Additive', ['Gaussian::noise'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', ['Speckle']]],
-        ['Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
-        ['Operations', ['Add Two Images', 'Subtract Two Images']],
+        ['Apply Noise', ['Additive', ['Gaussian::noise', 'Periodic'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', ['Speckle']]],
+        ['Apply Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
+        ['Operations', ['Add Two Images', 'Subtract Two Images', 'Multiply Two Images', 'Divide Two Images']],
+        ['Generation', ['Additive Noise', ['Gaussian::generation', 'Periodic::generation'], 'Impulse Noise', ['Salt and Pepper::generation', 'Bipolar::generation', 'Random::generation'], 'Multiplicative Noise', ['Speckle::generation']]],
         ]
 
 
@@ -164,7 +165,7 @@ sg.set_options(auto_size_buttons=True,
 # this defines the layout of the GUI
 # has a menu and a graph
 # the graph is like a workspace where images can be shown and dragged around
-layout = [[sg.Menu(menu_def)],
+layout = [[sg.Menu(menu)],
          [sg.Graph(
              canvas_size=(W, H),
              graph_bottom_left=(0, H),
@@ -1264,6 +1265,50 @@ while True:
                     tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_speckle"))
                     select(None, tiles)
 
+        case "Periodic": 
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode == "RGB"
+                #values = [round(i * 0.05, 4) for i in range(1, 101)]
+                values = [round(i * np.pi / 8, 4) for i in range(8)]
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True,          key="-CHANNEL-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Text("Amplitude:"), sg.Input(default_text=50,              key="-AMPLITUDE-", size=(5, 1))],
+                        [sg.Text("Phase"),      sg.Spin(values, initial_value=np.pi/8, key="-PHASE-", readonly=True, size=(10, 1))],
+                        [sg.Text("Fx:"),        sg.Input(default_text=10,              key="-FX-",        size=(5, 1))],
+                        [sg.Text("Fy:"),        sg.Input(default_text=0,               key="-FY-",        size=(5, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Periodic Noise Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    channel = "L" if vals["-CHANNEL-"] else "RGB"
+                    try:
+                        amplitude = float(vals["-AMPLITUDE-"].strip())
+                        phase     = float(vals["-PHASE-"])
+                        fx        = float(vals["-FX-"].strip())
+                        fy        = float(vals["-FY-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if channel == "L":
+                        if is_rgb:
+                            noisy_img = selected.img.rgb2luma().apply_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy, noise="periodic").luma2rgb()
+                        else:
+                            noisy_img = selected.img.apply_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy, noise="periodic")
+                    else:
+                        noisy_img = selected.img.apply_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy, noise="periodic")
+
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_periodic"))
+                    select(None, tiles)
+
+
         case "Gaussian::blur":
             if not selected:
                 sg.popup("Please select an image")
@@ -1676,7 +1721,7 @@ while True:
                             graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
                     dragging = False
                     select(None, tiles)
-
+    
         case "Subtract Two Images":
             if len(tiles) < 2:
                 sg.popup("Two images needed")
@@ -1734,5 +1779,322 @@ while True:
                             graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
                     dragging = False
                     select(None, tiles)                        
+
+        case "Multiply Two Images":
+            if len(tiles) < 2:
+                sg.popup("Two images needed")
+            else:
+                if not selected:
+                    sg.popup("Please select an image")
+                else:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event == "-GRAPH-" and selected2 is None:
+                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                            if not figure:
+                                break
+                            for t in tiles:
+                                if figure[-1] in t.figures():
+                                    selected2 = t
+                                    break
+                            if selected2 is None:
+                                break
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
+                            break
+                    if selected2 is not None:
+                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                        layout = [
+                                [sg.Text("Channel(s):")],
+                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
+                                button_row("Ok", "Cancel"),
+                                ]
+                        win = sg.Window("Subtract Two Images", layout, keep_on_top=True, modal=True)
+                        event, vals = win.read()
+                        win.close()
+
+                        if event == "Ok":
+                            if vals["-L-"] and is_rgb:
+                                new_img = Img(img=selected.img.rgb2luma().img * selected2.img.rgb2luma().img, mode=selected.img.rgb2luma().mode)
+                            else:
+                                new_img = Img(img=selected.img.img * selected2.img.img, mode=selected.img.mode)
+
+                            stem = Path(selected.filename).stem
+                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_multiplied"))
+
+                    for t in (selected, selected2):
+                        if t is not None:
+                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
+                    dragging = False
+                    select(None, tiles)
+
+        case "Divide Two Images":
+            if len(tiles) < 2:
+                sg.popup("Two images needed")
+            else:
+                if not selected:
+                    sg.popup("Please select an image")
+                else:
+                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
+                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
+                     
+                    selected2 = None
+                    
+                    while True:
+                        cmp_event, cmp_values = window.read()
+                        if cmp_event == sg.WIN_CLOSED:
+                            break
+                        if cmp_event == "-GRAPH-" and selected2 is None:
+                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
+                            if not figure:
+                                break
+                            for t in tiles:
+                                if figure[-1] in t.figures():
+                                    selected2 = t
+                                    break
+                            if selected2 is None:
+                                break
+                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
+                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
+                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
+                            break
+                    if selected2 is not None:
+                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
+                        layout = [
+                                [sg.Text("Channel(s):")],
+                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
+                                button_row("Ok", "Cancel"),
+                                ]
+                        win = sg.Window("Subtract Two Images", layout, keep_on_top=True, modal=True)
+                        event, vals = win.read()
+                        win.close()
+
+                        if event == "Ok":
+                            if vals["-L-"] and is_rgb:
+                                new_img = Img(img=selected.img.rgb2luma().img / selected2.img.rgb2luma().img, mode=selected.img.rgb2luma().mode)
+                            else:
+                                new_img = Img(img=selected.img.img / selected2.img.img, mode=selected.img.mode)
+
+                            stem = Path(selected.filename).stem
+                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_multiplied"))
+
+                    for t in (selected, selected2):
+                        if t is not None:
+                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
+                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
+                    dragging = False
+                    select(None, tiles)
+
+
+
+        case "Gaussian::generation":
+            layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",                  group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                     sg.Radio("RGB",                group_id="CHANNEL_GROUP",                        key="-RGB-")],
+                    [sg.Text("Height"),             sg.Input(default_text=512, key="-HEIGHT-",     size=(5, 1))],
+                    [sg.Text("Width"),              sg.Input(default_text=512, key="-WIDTH-",      size=(5, 1))],
+                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,   key="-BACKGROUND-", size=(5, 1))],
+                    [sg.Text("Mean"),               sg.Input(default_text=127, key="-MEAN-",       size=(5, 1))],
+                    [sg.Text("Standard Deviation"), sg.Input(default_text=90,  key="-STD-",        size=(5, 1))],
+                    [sg.Text("Sigma"),              sg.Input(default_text=0.1, key="-STDFACTOR-",  size=(5, 1))],
+                    button_row("Ok", "Cancel"),
+                    ]
+            win = sg.Window("Gaussian Noise Parameters", layout, keep_on_top=True, modal=True)
+            event, vals = win.read()
+            win.close()
+
+            if event == "Ok":
+                channel = "L" if vals["-L-"] else "RGB"
+                try:
+                    height     =  int(vals["-HEIGHT-"].strip())
+                    width      =  int(vals["-WIDTH-"].strip())
+                    background =  int(vals["-BACKGROUND-"].strip())
+                    mean       =  float(vals["-MEAN-"].strip())
+                    std        =  float(vals["-STD-"].strip())
+                    std_factor =  float(vals["-STDFACTOR-"].strip())
+                except ValueError:
+                    sg.popup_error("Please enter a valid number")
+
+                noise = Img.generate_noise(mean=mean, std=std, std_factor=std_factor, height=height, width=width, background=background, mode=channel, noise="gaussian")
+                tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"gaussian_noise"))
+                select(None, tiles)
+
+        case "Periodic::generation": 
+            values = [round(i * np.pi / 8, 4) for i in range(8)]
+            layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True, key="-L-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",               key="-RGB-")],
+                    [sg.Text("Height"),             sg.Input(default_text=512,      key="-HEIGHT-",     size=(5, 1))],
+                    [sg.Text("Width"),              sg.Input(default_text=512,      key="-WIDTH-",      size=(5, 1))],
+                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,        key="-BACKGROUND-", size=(5, 1))],
+                    [sg.Text("Amplitude:"), sg.Input(default_text=50,               key="-AMPLITUDE-",  size=(5, 1))],
+                    [sg.Text("Phase"),      sg.Spin(values, initial_value=np.pi/8,  key="-PHASE-", readonly=True, size=(10, 1))],
+                    [sg.Text("Fx:"),        sg.Input(default_text=10,               key="-FX-",         size=(5, 1))],
+                    [sg.Text("Fy:"),        sg.Input(default_text=0,                key="-FY-",         size=(5, 1))],
+                    button_row("Ok", "Cancel"),
+                    ]
+            win = sg.Window("Periodic Noise Parameters", layout, keep_on_top=True, modal=True)
+            event, vals = win.read()
+            win.close()
+
+            if event == "Ok":
+                channel = "L" if vals["-L-"] else "RGB"
+                try:
+                    height     = int(vals["-HEIGHT-"].strip())
+                    width      = int(vals["-WIDTH-"].strip())
+                    background = int(vals["-BACKGROUND-"].strip())
+                    amplitude  = float(vals["-AMPLITUDE-"].strip())
+                    phase      = float(vals["-PHASE-"])
+                    fx         = float(vals["-FX-"].strip())
+                    fy         = float(vals["-FY-"].strip())
+                except ValueError:
+                    sg.popup_error("Please enter a valid number")
+
+                noise = Img.generate_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy, height=height, width=width, background=background, mode=channel, noise="periodic")
+
+                tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"periodic_noise"))
+                select(None, tiles)
+
+        case "Salt and Pepper::generation":
+            layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-")],
+                    [sg.Text("Height"),             sg.Input(default_text=512,      key="-HEIGHT-",     size=(5, 1))],
+                    [sg.Text("Width"),              sg.Input(default_text=512,      key="-WIDTH-",      size=(5, 1))],
+                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,        key="-BACKGROUND-", size=(5, 1))],
+                    [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
+                    button_row("Ok", "Cancel"),
+                    ]
+            win = sg.Window("Salt & Pepper Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
+            event, vals = win.read()
+            win.close()
+
+            if event == "Ok":
+                channel = "L" if vals["-L-"] else "RGB"
+                try:
+                    height     = int(vals["-HEIGHT-"].strip())
+                    width      = int(vals["-WIDTH-"].strip())
+                    background = int(vals["-BACKGROUND-"].strip())
+                    p          = float(vals["-PROB-"].strip())
+                except ValueError:
+                    sg.popup_error("Please enter a valid number")
+
+                noise = Img.generate_noise(p=p, height=height, width=width, background=background, noise="salt and pepper")
+                tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"s&p_impulse_noise"))
+                select(None, tiles)
+
+        case "Bipolar::generation":
+            layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-")],
+                    [sg.Text("Height"),             sg.Input(default_text=512,      key="-HEIGHT-",     size=(5, 1))],
+                    [sg.Text("Width"),              sg.Input(default_text=512,      key="-WIDTH-",      size=(5, 1))],
+                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,        key="-BACKGROUND-", size=(5, 1))],
+                    [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
+                    [sg.Text("n1:"), sg.Input(default_text=0, key="-N1-", size=(4, 1)),
+                     sg.Text("n2"), sg.Input(default_text=255, key="-N2-", size=(4, 1))],
+                    button_row("Ok", "Cancel"),
+                    ]
+            win = sg.Window("Bipolar Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
+            event, vals = win.read()
+            win.close()
+
+            if event == "Ok":
+                channel = "L" if vals["-L-"] else "RGB"
+                try:
+                    height     = int(vals["-HEIGHT-"].strip())
+                    width      = int(vals["-WIDTH-"].strip())
+                    background = int(vals["-BACKGROUND-"].strip())
+                    p = float(vals["-PROB-"].strip())
+                    n1 = int(vals["-N1-"].strip())
+                    n2 = int(vals["-N2-"].strip())
+                except ValueError:
+                    sg.popup_error("Please enter a valid number")
+
+                noise = Img.generate_noise(p=p, n1=n1, n2=n2, height=height, width=width, background=background, noise="bipolar")
+                tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"bipolar_impulse_noise"))
+                select(None, tiles)
+
+        case "Random::generation":
+            layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-")],
+                    [sg.Text("Height"),             sg.Input(default_text=512,        key="-HEIGHT-",     size=(5, 1))],
+                    [sg.Text("Width"),              sg.Input(default_text=512,        key="-WIDTH-",      size=(5, 1))],
+                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,          key="-BACKGROUND-", size=(5, 1))],
+                    [sg.Text("P:"),                 sg.Input(default_text=0.01,       key="-PROB-",       size=(4, 1))],
+                    [sg.Text("Min:"),               sg.Input(default_text=0,          key="-MIN-",        size=(4, 1)),
+                     sg.Text("Max"),                sg.Input(default_text=255,        key="-MAX-",        size=(4, 1))],
+                    button_row("Ok", "Cancel"),
+                    ]
+            win = sg.Window("Random Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
+            event, vals = win.read()
+            win.close()
+
+            if event == "Ok":
+                channel = "L" if vals["-L-"] else "RGB"
+                try:
+                    height     = int(vals["-HEIGHT-"].strip())
+                    width      = int(vals["-WIDTH-"].strip())
+                    background = int(vals["-BACKGROUND-"].strip())
+                    p = float(vals["-PROB-"].strip())
+                    n_min = int(vals["-MIN-"].strip())
+                    n_max = int(vals["-MAX-"].strip())
+                except ValueError:
+                    sg.popup_error("Please enter a valid number")
+
+                noise = Img.generate_noise(p=p, n_min=n_min, n_max=n_max, height=height, width=width, background=background, noise="random")
+                tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"random_impulse_noise"))
+                select(None, tiles)
+
+        case "Speckle::generation":
+            layout = [
+                    [sg.Text("Channel(s):")],
+                    [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True,   key="-L-"),
+                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-")],
+                    [sg.Text("Height"),             sg.Input(default_text=512,        key="-HEIGHT-",     size=(5, 1))],
+                    [sg.Text("Width"),              sg.Input(default_text=512,        key="-WIDTH-",      size=(5, 1))],
+                    [sg.Text("Background Pixels"),  sg.Input(default_text=127,        key="-BACKGROUND-", size=(5, 1))],
+                    [sg.Text("Mean"),               sg.Input(default_text=127,        key="-MEAN-",       size=(5, 1))],
+                    [sg.Text("Standard Deviation"), sg.Input(default_text=90,         key="-STD-",        size=(5, 1))],
+                    [sg.Text("Sigma:"),             sg.Input(default_text=0.1,        key="-SIGMA-",      size=(5, 1))],
+                    button_row("Ok", "Cancel"),
+                    ]
+            win = sg.Window("Speckle Noise Parameters", layout, keep_on_top=True, modal=True)
+            event, vals = win.read()
+            win.close()
+
+            if event == "Ok":
+                channel = "L" if vals["-L-"] else "RGB"
+                try:
+                    height     =  int(vals["-HEIGHT-"].strip())
+                    width      =  int(vals["-WIDTH-"].strip())
+                    background =  int(vals["-BACKGROUND-"].strip())
+                    mean       =  float(vals["-MEAN-"].strip())
+                    std        =  float(vals["-STD-"].strip())
+                    sigma      = float(vals["-SIGMA-"].strip())
+                except ValueError:
+                    sg.popup_error("Please enter a valid number")
+
+                noise = Img.generate_noise(mean=mean, std=std, std_factor=sigma, height=height, width=width, background=background, noise="speckle")
+                tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"speckle_noise"))
+                select(None, tiles)
+
 
 window.close()
