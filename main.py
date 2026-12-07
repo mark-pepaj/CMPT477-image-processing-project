@@ -12,15 +12,15 @@ from Img import Img
 def main():
 
     img = Img(img_path="DATA/images/SailBoat.tif", mode="L")
-
-    amplitude = 50
-    phase = np.pi / 2 
-    fx = 10
-    fy = 0
-    noise = img.apply_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy, noise="periodic")
+    noise = img.apply_noise(std_factor=0.2, noise="speckle")
     noise.show()
 
-
+    #noise = Img.generate_noise(mean=127, std=90, std_factor=0.2, noise="gaussian")
+    #noise = Img.generate_noise(p=0.01, background=100, noise="salt and pepper")
+    #noise = Img.generate_noise(p=0.01, background=100, n1=50, n2=150, noise="bipolar")
+    #noise = Img.generate_noise(p=0.01, background=100, n_min=0, n2=255, noise="random")
+    #noise = Img.generate_noise(mean=127, std=90, background=100, std_factor=0.2, noise="speckle")
+    #noise = Img.generate_noise(mean=127, std=90, std_factor=0.2, noise="periodic")
 
 if __name__ == "__main__":
     main()

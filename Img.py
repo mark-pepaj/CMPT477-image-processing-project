@@ -469,20 +469,13 @@ class Img:
     def speckle_noise(self, std_factor=0.05):
         mean = self.mean()
         sigma = std_factor * self.std()
+        half_width = sigma * 3**0.5
+        noise = np.random.uniform(1 - half_width, 1 + half_width, size=self.img.shape)
 
-        a = mean - (sigma * 12**0.5)
-        b = mean + (sigma * 12**0.5)
-        
-        noise = np.random.uniform(low=a, high=b, size=(self.height, self.width))
-        noisy_img = (self.img[:, :, 0] * noise) / self.mean()
-        noisy_img = Img(img=noisy_img, mode=self.mode)
-        noisy_img.uv = None if self.uv is None else self.uv.copy()
-
-        return noisy_img
-
+        return self.img * noise
+            
 
     def periodic_noise(self, amplitude=30, phase=0, fx=10, fy=0):
-
         x = np.arange(self.height)
         y = np.arange(self.width)
         Y, X = np.meshgrid(x, y)
@@ -490,7 +483,50 @@ class Img:
         sinusoid = amplitude * np.sin(2 * np.pi * (fx * X / self.width + fy * Y / self.height) + phase)
         noise = self.img.astype(np.float64).squeeze() + sinusoid
         return noise
+
+
+    @staticmethod 
+    def generate_noise(mean=127, std=90, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, amplitude=30, phase=0, fx=10, fy=0, height=512, width=512, background=127, mode="L", noise="gaussian"):
+        channels = 1 if mode == "L" else 3
+        canvas = Img(img=np.full((height, width, channels), background, dtype=np.float64), mode=mode)
+         
+        match noise:
+            case "gaussian":
+                std *= std_factor
+
+                noise = canvas.img.copy()
+
+                for k in range(channels):
+                    noise_model = canvas.gaussian_noise(mean=mean, std=std)
+                    noise[:, :, k] = np.clip(np.round(noise_model), 0, 255)
+                noise = Img(img=noise, mode=mode)
+                return noise
+
+            case "salt and pepper":
+                noise = canvas.salt_and_pepper_impulse_noise(p=p)
+                noise = Img(img=noise, mode=mode)
+                return noise
+
+            case "bipolar":
+                noise = canvas.bipolar_impulse_noise(p=p, n1=n1, n2=n2)
+                noise = Img(img=noise, mode=mode)
+                return noise
+
+            case "random":
+                noise = canvas.random_impulse_noise(p=p, n_min=n_min, n_max=n_max)
+                noise = Img(img=noise, mode=mode)
+                return noise
     
+            case "speckle":
+                noise = canvas.speckle_noise(std_factor=std_factor)
+                noise = Img(img=noise, mode=mode)
+                return noise
+
+            case "periodic":
+                noise = canvas.periodic_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy)
+                noise = Img(img=noise, mode=mode)
+                return noise
+
 
     # applies different types of noise to an image and returns a noisy image as an Img object
     def apply_noise(self, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, amplitude=30, phase=0, fx=10, fy=0, noise="gaussian"):
@@ -525,6 +561,13 @@ class Img:
                 noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
                 noisy_img.uv = None if self.uv is None else self.uv.copy()
                 return noisy_img
+
+            case "speckle":
+                noisy_img = self.speckle_noise(std_factor)
+                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
+                noisy_img.uv = None if self.uv is None else self.uv.copy()
+                return noisy_img
+
             case "periodic":
                 noisy_img = self.periodic_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy)
                 noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
