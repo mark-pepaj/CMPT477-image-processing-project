@@ -144,7 +144,7 @@ background_color = "#FFFFFF"
 menu = [
         ['File', ['Import', 'Save', 'Exit']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR', 'Show Magnitude Spectrum (2D)', 'Show Magnitude Spectrum (3D)']],
-        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
+        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener', 'Ideal Mask']],
         ['Split/Combine', ['Split', 'Combine']],
         ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'Spatial to FFT', 'FFT to Spatial']],
         ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
@@ -771,7 +771,7 @@ while True:
                 is_rgb = selected.img.mode in ("RGB", "R", "G", "B")
 
                 layout = [
-                        [sg.Text("Mode:")],
+                        [sg.Text("Channel(s):")],
                         [sg.Radio("L",   group_id="MODE_GROUP", default="True", key="-L-"),
                          sg.Radio("RGB", group_id="MODE_GROUP",                 key="-RGB-", disabled=not is_rgb),
                          sg.Radio("R",   group_id="MODE_GROUP",                 key="-R-", disabled=not is_rgb),
@@ -789,10 +789,12 @@ while True:
                             magnitude_img = selected.img.rgb2luma().magnitude_spectrum(dimensions=2)
                         else:
                             magnitude_img = selected.img.magnitude_spectrum(dimensions=2)
-                        suffix = "L"
                     elif vals["-RGB-"]:
-                        magnitude_img = selected.img.magnitude_spectrum(dimensions=2)
-                        suffix = "RGB"
+                        img = np.zeros((selected.img.height, selected.img.width))
+                        for k in range(selected.img.channels):
+                            img += selected.img.img[:, :, k]
+                        img = Img(img=(img / selected.img.channels), mode="RGB")
+                        magnitude_img = img.magnitude_spectrum(dimensions=2)
                     elif vals["-R-"]:
                         img, _, _ = selected.img.split_channels()
                         magnitude_img = img.magnitude_spectrum(dimensions=2)
@@ -808,6 +810,7 @@ while True:
 
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=magnitude_img, x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_2d_mag_spec"))
+                    select(None, tiles)
 
         case "Show Magnitude Spectrum (3D)":
             if not selected:
@@ -828,28 +831,34 @@ while True:
                 win.close()
 
                 if event == "Ok":
-                    stem = Path(selected.filename).stem
-                    if vals["-L-"] and is_rgb:
-                        plots = selected.img.rgb2luma().magnitude_spectrum(dimensions=3)
-                    else:
-                        plots = selected.img.magnitude_spectrum(dimensions=3)
-
-                    if len(plots) > 1:
-                        title = ["R", "G", "B"]
-                    else:
-                        title = ["L"]
-
                     if vals["-L-"]:
-                        tiles.append(Tile(img=plots[0], x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{title[0]}"))
+                        if is_rgb:
+                            magnitude_img = selected.img.rgb2luma().magnitude_spectrum(dimensions=3)
+                        else:
+                            magnitude_img = selected.img.magnitude_spectrum(dimensions=3)
+                        suffix = "L"
                     elif vals["-RGB-"]:
-                        for p in range(len(plots)):
-                            tiles.append(Tile(img=plots[p], x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{title[p]}"))
+                        img = np.zeros((selected.img.height, selected.img.width))
+                        for k in range(selected.img.channels):
+                            img += selected.img.img[:, :, k]
+                        img = Img(img=(img / selected.img.channels), mode=selected.img.mode)
+                        magnitude_img = img.magnitude_spectrum(dimensions=3)
+                        suffix = "RGB"
                     elif vals["-R-"]:
-                        tiles.append(Tile(img=plots[0], x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{title[0]}"))
+                        img, _, _ = selected.img.split_channels()
+                        magnitude_img = img.magnitude_spectrum(dimensions=3)
+                        suffix = "R"
                     elif vals["-G-"]:
-                        tiles.append(Tile(img=plots[1], x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{title[1]}"))
+                        _, img, _ = selected.img.split_channels()
+                        magnitude_img = img.magnitude_spectrum(dimensions=3)
+                        suffix = "G"
                     elif vals["-B-"]:
-                        tiles.append(Tile(img=plots[2], x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{title[2]}"))
+                        _, _, img = selected.img.split_channels()
+                        magnitude_img = img.magnitude_spectrum(dimensions=3)
+                        suffix = "B"
+
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=magnitude_img, x=spawn_x+10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_3d_mag_spec_{suffix}"))
                     select(None, tiles)
 
         case "Linear Convolution w/ Window":
@@ -1331,7 +1340,57 @@ while True:
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_wiener"))
                     select(None, tiles)
-            
+        case "Ideal Mask":
+            if not selected:
+                sg.popup("Please select an image")
+            else:
+                is_rgb = selected.img.mode in ("RGB", "R", "G", "B")
+                layout = [
+                        [sg.Text("Channel(s):")],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True, key="-L-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",               key="-RGB-", disabled=not is_rgb),
+                         sg.Radio("R",          group_id="CHANNEL_GROUP",               key="-R-",   disabled=not is_rgb),
+                         sg.Radio("G",          group_id="CHANNEL_GROUP",               key="-G-",   disabled=not is_rgb),
+                         sg.Radio("B",          group_id="CHANNEL_GROUP",               key="-B-",   disabled=not is_rgb)],
+                        [sg.Text("D_0:"),       sg.Input(default_text=30,               key="-D0-", size=(4, 1))],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Ideal Filter Parameters", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                if event == "Ok":
+                    try:
+                        D_0 =  int(vals["-D0-"].strip())
+                    except ValueError:
+                        sg.popup_error("Please enter a valid number")
+
+                    if vals["-L-"]:
+                        if is_rgb:
+                            filtered_img = selected.img.rgb2luma().ideal_filter(D_0=D_0).luma2rgb()
+                        else:
+                            filtered_img = selected.img.ideal_filter(D_0=D_0)
+                    elif vals["-RGB-"]:
+                        filtered_img = selected.img.ideal_filter(D_0=D_0)
+                    elif vals["-R-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c1 = c1.ideal_filter(D_0=D_0)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-G-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c2 = c2.ideal_filter(D_0=D_0)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-B-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c3 = c3.ideal_filter(D_0=D_0)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+
+                    stem = Path(selected.filename).stem
+                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_ideal_filter"))
+                    select(None, tiles)
+
+
+
         case "Gaussian::noise":
             if not selected:
                 sg.popup("Please select an image")

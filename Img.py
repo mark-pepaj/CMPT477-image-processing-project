@@ -1221,10 +1221,27 @@ class Img:
         img = np.stack((c1.img, c2.img, c3.img), axis=2)
         return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}", dtype=dtype)
 
+
     def spatial2fft(self):
         img_fft = np.fft.fft2(self.img, axes=(0, 1))
         return Img(img=img_fft, mode="FFT", dtype=np.complex64)
 
+
     def fft2spatial(self):
         spatial_img = np.fft.ifft2(self.img, axes=(0, 1)).real
         return Img(img=spatial_img, mode="N/A", dtype=np.float64)
+
+    
+    def ideal_filter(self, D_0=50, mode="low"):
+        img_fft = np.fft.fft2(self.img, axes=(0, 1))
+        img_fft_shifted = np.fft.fftshift(img_fft, axes=(0, 1))
+        filtered_img = self.img.copy()
+
+        u, v = np.ogrid[:self.height, :self.width]
+        D = (np.sqrt((u - self.height//2)**2 + (v - self.width//2)**2))
+        mask = (D <= D_0)
+
+        filtered_img = np.fft.ifft2(np.fft.ifftshift(img_fft_shifted * mask[:, :, None], axes=(0, 1)), axes=(0, 1)).real 
+        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img.uv = None if self.uv is None else self.uv.copy()
+        return filtered_img
