@@ -1906,17 +1906,20 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb),
+                         sg.Radio("R",          group_id="CHANNEL_GROUP",                        key="-R-",   disabled=not is_rgb),
+                         sg.Radio("G",          group_id="CHANNEL_GROUP",                        key="-G-",   disabled=not is_rgb),
+                         sg.Radio("B",          group_id="CHANNEL_GROUP",                        key="-B-",   disabled=not is_rgb)],
                         [sg.Text("Direction:")],
-                        [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
-                         sg.Radio("Downward",  group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
+                        [sg.Radio("Upward",     group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                         sg.Radio("Downward",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
                         [sg.Text("Mode:")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
-                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
-                        [sg.Text("Add Mean:")],
-                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
-                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
+                        [sg.Text("Add Mean:")], 
+                        [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
+                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Laplace 2 Parameters", layout, keep_on_top=True, modal=True)
@@ -1926,16 +1929,28 @@ while True:
                 if event == "Ok":
                     direction = "upward" if vals["-DIRECTION-"] else "downward"
                     add_mean = True if vals["-ADD MEAN-"] else False
-                    channel = "L" if vals["-CHANNEL-"] else "RGB"
                     mode = "frequency" if vals["-MODE-"] else "spatial"
                     
-                    if channel == "L":
+                    if vals["-L-"]:
                         if is_rgb:
                             filtered_img = selected.img.rgb2luma().laplacian2(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
                         else:
                             filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
-                    else:
+                    elif vals["-RGB-"]:
                         filtered_img = selected.img.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                    elif vals["-R-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c1 = c1.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-G-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c2 = c2.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-B-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c3 = c3.laplacian2(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_laplace2_{direction}"))
                     select(None, tiles)
@@ -1947,19 +1962,22 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Radio("L",              group_id="CHANNEL_GROUP",   default=True, key="-L-"),
+                         sg.Radio("RGB",            group_id="CHANNEL_GROUP",                 key="-RGB-", disabled=not is_rgb),
+                         sg.Radio("R",              group_id="CHANNEL_GROUP",                 key="-R-",   disabled=not is_rgb),
+                         sg.Radio("G",              group_id="CHANNEL_GROUP",                 key="-G-",   disabled=not is_rgb),
+                         sg.Radio("B",              group_id="CHANNEL_GROUP",                 key="-B-",   disabled=not is_rgb)],
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal",     group_id="DIRECTION_GROUP", default=True, key="-HORIZONTAL-"),
                          sg.Radio("Vertical",       group_id="DIRECTION_GROUP",               key="-VERTICAL-"),
                          sg.Radio("Left Diagonal",  group_id="DIRECTION_GROUP",               key="-LEFT-"),
                          sg.Radio("Right Diagonal", group_id="DIRECTION_GROUP",               key="-RIGHT-")],
                         [sg.Text("Mode:")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
-                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-MODE-")],
-                        [sg.Text("Add Mean:")],
-                        [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
-                         sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                        [sg.Radio("Frequency",      group_id="MODE_GROUP",      default=True, key="-MODE-"),
+                         sg.Radio("Spatial",        group_id="MODE_GROUP",                    key="-MODE-")],
+                        [sg.Text("Add Mean:")],     
+                        [sg.Radio("True",           group_id="ADD_MEAN_GROUP",                key="-ADD MEAN-"),
+                         sg.Radio("False",          group_id="ADD_MEAN_GROUP",  default=True, key="-ADD MEAN-")],
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Directional Laplace Parameters", layout, keep_on_top=True, modal=True)
@@ -1977,16 +1995,28 @@ while True:
                         direction = "right_diagonal"
 
                     add_mean = True if vals["-ADD MEAN-"] else False
-                    channel = "L" if vals["-CHANNEL-"] else "RGB"
                     mode = "frequency" if vals["-MODE-"] else "spatial"
                     
-                    if channel == "L":
+                    if vals["-L-"]:
                         if is_rgb:
                             filtered_img = selected.img.rgb2luma().directional_laplacian(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
                         else:
                             filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
-                    else:
+                    elif vals["-RGB-"]:
                         filtered_img = selected.img.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                    elif vals["-R-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c1 = c1.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-G-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c2 = c2.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-B-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c3 = c3.directional_laplacian(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_directional_laplace_{direction}"))
                     select(None, tiles)            
@@ -1998,17 +2028,20 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb),
+                         sg.Radio("R",          group_id="CHANNEL_GROUP",                        key="-R-",   disabled=not is_rgb),
+                         sg.Radio("G",          group_id="CHANNEL_GROUP",                        key="-G-",   disabled=not is_rgb),
+                         sg.Radio("B",          group_id="CHANNEL_GROUP",                        key="-B-",   disabled=not is_rgb)],
                         [sg.Text("Direction:")],
-                        [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
+                        [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default=True,        key="-DIRECTION-"),
                          sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
                         [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
+                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default=True,        key="-MODE-"),
                          sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
-                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
+                         sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default=True,        key="-ADD MEAN-")],
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Sobel Parameters", layout, keep_on_top=True, modal=True)
@@ -2018,16 +2051,28 @@ while True:
                 if event == "Ok":
                     direction = "horizontal" if vals["-DIRECTION-"] else "vertical"
                     add_mean = True if vals["-ADD MEAN-"] else False
-                    channel = "L" if vals["-CHANNEL-"] else "RGB"
                     mode = "frequency" if vals["-MODE-"] else "spatial"
                     
-                    if channel == "L":
+                    if vals["-L-"]:
                         if is_rgb:
                             filtered_img = selected.img.rgb2luma().sobel(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
                         else:
                             filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
-                    else:
+                    elif vals["-RGB-"]:
                         filtered_img = selected.img.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                    elif vals["-R-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c1 = c1.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-G-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c2 = c2.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-B-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c3 = c3.sobel(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_sobel_{direction}"))
                     select(None, tiles)
@@ -2039,15 +2084,17 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-CHANNEL-"),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-CHANNEL-", disabled=not is_rgb)],
+                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
+                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb),
+                         sg.Radio("R",          group_id="CHANNEL_GROUP",                        key="-R-",   disabled=not is_rgb),
+                         sg.Radio("G",          group_id="CHANNEL_GROUP",                        key="-G-",   disabled=not is_rgb),
+                         sg.Radio("B",          group_id="CHANNEL_GROUP",                        key="-B-",   disabled=not is_rgb)],
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-DIRECTION-"),
                          sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-DIRECTION-")],
                         [sg.Text("Mode:")],
                         [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-MODE-"),
                          sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-MODE-")],
-
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD MEAN-"),
                          sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-ADD MEAN-")],
@@ -2060,16 +2107,29 @@ while True:
                 if event == "Ok":
                     direction = "horizontal" if vals["-DIRECTION-"] else "vertical"
                     add_mean = True if vals["-ADD MEAN-"] else False
-                    channel = "L" if vals["-CHANNEL-"] else "RGB"
                     mode = "frequency" if vals["-MODE-"] else "spatial"
                     
-                    if channel == "L":
+                    if vals["-L-"]:
                         if is_rgb:
                             filtered_img = selected.img.rgb2luma().prewitt(direction=direction, add_mean=add_mean, mode=mode).luma2rgb()
                         else:
                             filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
-                    else:
+                    elif vals["-RGB-"]:
                         filtered_img = selected.img.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                    elif vals["-R-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c1 = c1.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-G-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c2 = c2.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+                    elif vals["-B-"]:
+                        c1, c2, c3 = selected.img.split_channels()
+                        c3 = c3.prewitt(direction=direction, add_mean=add_mean, mode=mode)
+                        filtered_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
+
+
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_prewitt_{direction}"))
                     select(None, tiles)
