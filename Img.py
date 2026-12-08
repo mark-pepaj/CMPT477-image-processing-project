@@ -172,33 +172,25 @@ class Img:
 
 
     # get the histogram of an image as an object of Img
-    # FIX: HISTOGRAM
-    # NEED TO SHOW HISTOGRAM OF AVERAGE OF THREE IMAGE CHANNELS
     def histogram(self):
-        histogram = np.zeros((self.channels, 256), dtype=int)
+        histogram = np.zeros(256, dtype=int)
 
-        img = self.img.copy()
+        img = np.zeros((self.height, self.width))
         for k in range(self.channels):
-            img[:, :, k] += self.img[:, :, k]
-        
-        for k in range(self.channels):
-            for i in range(self.height):
-                for j in range(self.width):
-                    histogram[k, np.clip(int(round(img[i, j, k])), 0, 255)] += 1
+            img[:, :] += self.img[:, :, k]
+        img /= self.channels
+
+        for i in range(self.height):
+            for j in range(self.width):
+                histogram[np.clip(int(round(img[i, j])), 0, 255)] += 1
         
         dpi = 75
         fig = Figure(figsize=(self.width / dpi, self.height / dpi), dpi=dpi)
         ax = fig.subplots()
         x = np.arange(256)
-        
-        if self.mode == "RGB":
-            for k, color in enumerate(("red", "green", "blue")):
-                ax.fill_between(x, histogram[k], step="mid", color=color, alpha=0.3)
-                ax.step(x, histogram[k], where="mid", color=color, linewidth=0.8, label=color[0].upper())
-            ax.legend()
-        else:
-            ax.fill_between(x, histogram[0], step="mid", color="gray", alpha=0.3)
-            ax.step(x, histogram[0], where="mid", color="gray", linewidth=0.8, label="L")
+
+        ax.fill_between(x, histogram, step="mid", color="gray", alpha=0.3)
+        ax.step(x, histogram, where="mid", color="gray", linewidth=0.8)
 
         ax.set_xlim(0, 255)
         ax.set_xlabel("Intensity")
