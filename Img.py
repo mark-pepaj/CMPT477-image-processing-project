@@ -217,24 +217,24 @@ class Img:
         if dimensions == 2:
             return Img(img=magnitude.squeeze(), mode=self.mode, dtype=self.dtype)
         
-        plots = []
+        magnitude = magnitude.squeeze()
+
         x = np.arange(magnitude.shape[0])
         y = np.arange(magnitude.shape[1])
 
-        for k in range(self.channels):
-            X, Y = np.meshgrid(y, x)
-            fig = Figure(figsize=(5, 5))
-            ax = fig.add_subplot(projection="3d")
+        X, Y = np.meshgrid(y, x)
+        fig = Figure(figsize=(5, 5))
+        ax = fig.add_subplot(projection="3d")
 
-            # 3D plot of the magnitude spectrum
-            ax.plot_surface(X, Y, magnitude[:, :, k], cmap="viridis", rcount=128, ccount=128, linewidth=0)
+        # 3D plot of the magnitude spectrum
+        ax.plot_surface(X, Y, magnitude, cmap="viridis", rcount=128, ccount=128, linewidth=0)
 
-            buf = io.BytesIO()
-            fig.savefig(buf, format="png")
-            buf.seek(0)
-            plots.append(Img(img=np.array(Image.open(buf)), mode=self.mode, dtype=self.dtype))
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png")
+        buf.seek(0)
 
-        return plots
+        return Img(img=np.array(Image.open(buf)), mode=self.mode, dtype=self.dtype)
+
         
     
 
