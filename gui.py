@@ -1720,9 +1720,8 @@ while True:
                     mode = "frequency" if vals["-MODE-"] else "spatial"
                     length = int(vals["-LENGTH-"])
                     angle = int(vals["-ANGLE-"])
-                    channel = "L" if vals["-CHANNEL-"] else "RGB"
                     
-                    if channel == "L":
+                    if vals["-L-"]:
                         if is_rgb:
                             blurred_img = selected.img.rgb2luma().apply_blur(length=length, angle=angle, blur="motion", mode=mode).luma2rgb()
                         else:

@@ -172,13 +172,19 @@ class Img:
 
 
     # get the histogram of an image as an object of Img
+    # FIX: HISTOGRAM
+    # NEED TO SHOW HISTOGRAM OF AVERAGE OF THREE IMAGE CHANNELS
     def histogram(self):
         histogram = np.zeros((self.channels, 256), dtype=int)
 
+        img = self.img.copy()
+        for k in range(self.channels):
+            img[:, :, k] += self.img[:, :, k]
+        
         for k in range(self.channels):
             for i in range(self.height):
                 for j in range(self.width):
-                    histogram[k, np.clip(int(round(self.img[i, j, k])), 0, 255)] += 1
+                    histogram[k, np.clip(int(round(img[i, j, k])), 0, 255)] += 1
         
         dpi = 75
         fig = Figure(figsize=(self.width / dpi, self.height / dpi), dpi=dpi)
@@ -222,6 +228,7 @@ class Img:
         plots = []
         x = np.arange(magnitude.shape[0])
         y = np.arange(magnitude.shape[1])
+
         for k in range(self.channels):
             X, Y = np.meshgrid(y, x)
             fig = Figure(figsize=(5, 5))
@@ -481,7 +488,8 @@ class Img:
         Y, X = np.meshgrid(x, y)
 
         sinusoid = amplitude * np.sin(2 * np.pi * (fx * X / self.width + fy * Y / self.height) + phase)
-        noise = self.img.astype(np.float64).squeeze() + sinusoid
+        noise = self.img.astype(np.float64) + sinusoid.reshape(512, 512, -1)
+
         return noise
 
 
