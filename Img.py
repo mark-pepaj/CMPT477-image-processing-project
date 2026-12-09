@@ -414,7 +414,7 @@ class Img:
             for j in range(0, self.width + (self.width % 2), 2):
                 noise[i, j], noise[i, j+1] = box_muller(m=mean, sigma=std)
 
-        return noise[:, :self.width]
+        return np.clip(np.round(noise[:, :self.width]), 0, 255)
 
 
     # returns noisy image as array
@@ -422,16 +422,16 @@ class Img:
     def salt_and_pepper_impulse_noise(self, p=0.01):
         affected_pixels = int(np.round(p * (self.size)))
 
-        noisy_img = self.img.copy()
+        noise = self.img.copy()
         for k in range(self.channels):
             for i in range(affected_pixels):
                 x, y = random.randint(0, self.height - 1), random.randint(0, self.width - 1)
                 pixel_value = random.randint(0, 1)
                 if pixel_value == 0:
-                    noisy_img[x, y, k] = 0
+                    noise[x, y, k] = 0
                 else:
-                    noisy_img[x, y, k] = 255
-        return noisy_img                        
+                    noise[x, y, k] = 255
+        return np.clip(np.round(noise), 0, 255)
 
 
     # returns noisy image as an array
@@ -439,16 +439,16 @@ class Img:
     def bipolar_impulse_noise(self, p=0.01, n1=0, n2=255):
         affected_pixels = int(np.round(p * self.size))
         
-        noisy_img = self.img.copy()
+        noise = self.img.copy()
         for k in range(self.channels):
             for i in range(affected_pixels):
                 x, y = random.randint(0, self.height - 1), random.randint(0, self.width - 1)
                 pixel_value = random.randint(0, 1)
                 if pixel_value == 0:
-                    noisy_img[x, y, k] = n1
+                    noise[x, y, k] = n1
                 else:
-                    noisy_img[x, y, k] = n2
-        return noisy_img
+                    noise[x, y, k] = n2
+        return np.clip(np.round(noise), 0, 255)
 
 
     # returns the noisy image as an array
@@ -456,22 +456,20 @@ class Img:
     def random_impulse_noise(self, p=0.01, n_min=0, n_max=255):
         affected_pixels = int(np.round(p * self.size))
 
-        noisy_img = self.img.copy()
+        noise = self.img.copy()
         for k in range(self.channels):
             for i in range(affected_pixels):
                 x, y = random.randint(0, self.height - 1), random.randint(0, self.width - 1)
                 pixel_value = random.randint(n_min, n_max)
-                noisy_img[x, y, k] = pixel_value 
-        return noisy_img
+                noise[x, y, k] = pixel_value 
+        return np.clip(np.round(noise, 0, 255))
 
 
     def speckle_noise(self, std_factor=0.05):
-        mean = self.mean()
-        sigma = std_factor * self.std()
-        half_width = sigma * 3**0.5
+        half_width = std_factor * 3**0.5
         noise = np.random.uniform(1 - half_width, 1 + half_width, size=self.img.shape)
 
-        return self.img * noise
+        return np.clip(np.round(self.img * noise), 0, 255)
             
 
     def periodic_noise(self, amplitude=30, phase=0, fx=10, fy=0):
@@ -482,14 +480,15 @@ class Img:
         sinusoid = amplitude * np.sin(2 * np.pi * (fx * X / self.width + fy * Y / self.height) + phase)
         noise = self.img.astype(np.float64) + sinusoid.reshape(512, 512, -1)
 
-        return noise
+        return np.clip(np.round(noise), 0, 255)
 
 
     @staticmethod 
     def generate_noise(mean=127, std=90, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, amplitude=30, phase=0, fx=10, fy=0, height=512, width=512, background=127, mode="L", noise="gaussian"):
         channels = 1 if mode == "L" else 3
         canvas = Img(img=np.full((height, width, channels), background, dtype=np.float64), mode=mode)
-         
+        
+        noise_model = None 
         match noise:
             case "gaussian":
                 std *= std_factor
@@ -497,39 +496,32 @@ class Img:
                 noise = canvas.img.copy()
 
                 for k in range(channels):
-                    noise_model = canvas.gaussian_noise(mean=mean, std=std)
-                    noise[:, :, k] = np.clip(np.round(noise_model), 0, 255)
-                noise = Img(img=noise, mode=mode)
-                return noise
+                    noisy_canvas   = canvas.gaussian_noise(mean=mean, std=std)
+                    noise_model[:, :, k] = np.clip(np.round(noisy_canvas), 0, 255)
 
             case "salt and pepper":
-                noise = canvas.salt_and_pepper_impulse_noise(p=p)
-                noise = Img(img=noise, mode=mode)
-                return noise
+                noise_model = canvas.salt_and_pepper_impulse_noise(p=p)
 
             case "bipolar":
-                noise = canvas.bipolar_impulse_noise(p=p, n1=n1, n2=n2)
-                noise = Img(img=noise, mode=mode)
-                return noise
+                noise_model = canvas.bipolar_impulse_noise(p=p, n1=n1, n2=n2)
 
             case "random":
-                noise = canvas.random_impulse_noise(p=p, n_min=n_min, n_max=n_max)
-                noise = Img(img=noise, mode=mode)
-                return noise
+                noise_model = canvas.random_impulse_noise(p=p, n_min=n_min, n_max=n_max)
     
             case "speckle":
-                noise = canvas.speckle_noise(std_factor=std_factor)
-                noise = Img(img=noise, mode=mode)
-                return noise
+                noise_model = canvas.speckle_noise(std_factor=std_factor)
 
             case "periodic":
-                noise = canvas.periodic_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy)
-                noise = Img(img=noise, mode=mode)
-                return noise
+                noise_model = canvas.periodic_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy)
+        
+        if noise_model is not None:
+            noise_model = Img(img=noise_model, mode=mode)
+            return noise_model
 
 
     # applies different types of noise to an image and returns a noisy image as an Img object
     def apply_noise(self, std_factor=0.2, p=0.1, n1=0, n2=255, n_min=0, n_max=255, amplitude=30, phase=0, fx=10, fy=0, noise="gaussian"):
+        noisy_img = None
         match noise:
             case "gaussian":
                 mean = self.mean()
@@ -540,39 +532,26 @@ class Img:
                 for k in range(self.channels):
                     noise_model = self.gaussian_noise(mean=mean[k], std=sigma)
                     noisy_img[:, :, k] = np.clip(np.round(noisy_img[:, :, k] + noise_model - mean[k]), 0, 255)
-                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
-                noisy_img.uv = None if self.uv is None else self.uv.copy()
-                return noisy_img
 
             case "salt and pepper":
                 noisy_img = self.salt_and_pepper_impulse_noise(p=p)
-                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
-                noisy_img.uv = None if self.uv is None else self.uv.copy()
-                return noisy_img
 
             case "bipolar":
                 noisy_img = self.bipolar_impulse_noise(p=p, n1=n1, n2=n2)
-                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
-                noisy_img.uv = None if self.uv is None else self.uv.copy()
-                return noisy_img
 
             case "random":
                 noisy_img = self.random_impulse_noise(p=p, n_min=n_min, n_max=n_max)
-                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
-                noisy_img.uv = None if self.uv is None else self.uv.copy()
-                return noisy_img
 
             case "speckle":
                 noisy_img = self.speckle_noise(std_factor)
-                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
-                noisy_img.uv = None if self.uv is None else self.uv.copy()
-                return noisy_img
 
             case "periodic":
                 noisy_img = self.periodic_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy)
-                noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
-                noisy_img.uv = None if self.uv is None else self.uv.copy()
-                return noisy_img
+
+        if noisy_img is not None:
+            noisy_img = Img(img=noisy_img, mode=self.mode, dtype=self.dtype)
+            noisy_img.uv = None if self.uv is None else self.uv.copy()
+            return noisy_img
 
     
     # applies padding to the image and returns the padded image as an Img object
@@ -626,7 +605,7 @@ class Img:
                 G = np.fft.fft2(self.img, axes=(0, 1))
                 filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real
 
-        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img 
     
@@ -690,7 +669,7 @@ class Img:
                         EV_interval = variational_series[np.abs(center_pixel - variational_series) <= EV]
                         filtered_img[i, j, k] = self.local_mean(EV_interval)
 
-        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype) 
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype) 
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -715,7 +694,7 @@ class Img:
                     ER_interval = variational_series[np.abs(center_pixel_rank - ranks) <= ER]
                     filtered_img[i, j, k] = self.window_median(ER_interval)
 
-        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -985,7 +964,7 @@ class Img:
             K = Img(img=self.img[:, :, k].squeeze() - rank_order_img[:, :, k].squeeze(), mode="L").variance() / var[k].squeeze()
             filtered_img[:, :, k] = np.fft.ifft2((H_conj / (np.abs(H**2) + alpha * K)) * G).real
 
-        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
 
@@ -1003,7 +982,7 @@ class Img:
         enhanced_img = self.linear_convolution_with_window(W, mode=mode)
 
         if add_mean:
-            enhanced_img.img += self.mean()
+            enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
 
 
@@ -1019,7 +998,7 @@ class Img:
 
         enhanced_img = self.linear_convolution_with_window(W, mode=mode)
         if add_mean:
-            enhanced_img.img += self.mean()
+            enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
 
 
@@ -1040,7 +1019,7 @@ class Img:
                 W = np.array([[-1, -1, 2], [-1, 2, -1], [2, -1, -1]])
         enhanced_img = self.linear_convolution_with_window(W, mode=mode)
         if add_mean:
-            enhanced_img.img += self.mean()
+            enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
 
 
@@ -1056,7 +1035,7 @@ class Img:
                 W = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])
         enhanced_img = self.linear_convolution_with_window(W, mode=mode)
         if add_mean:
-            enhanced_img.img += self.mean()
+            enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
  
     # prewitt uses the kernels from the lecture slides, computes linear convolution with the kernel
@@ -1069,9 +1048,9 @@ class Img:
                 W = np.array([[-1, -1, -1], [0, 0, 0], [1, 1, 1]])
             case "vertical":
                 W = np.array([[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]])
-        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        enhanced_img.img = self.linear_convolution_with_window(W, mode=mode)
         if add_mean:
-            enhanced_img.img += self.mean()
+            enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
 
 
@@ -1242,6 +1221,6 @@ class Img:
         mask = (D <= D_0)
 
         filtered_img = np.fft.ifft2(np.fft.ifftshift(img_fft_shifted * mask[:, :, None], axes=(0, 1)), axes=(0, 1)).real 
-        filtered_img = Img(img=filtered_img, mode=self.mode)
+        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
