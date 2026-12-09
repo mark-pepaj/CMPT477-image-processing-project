@@ -148,12 +148,12 @@ menu = [
         ['Split/Combine', ['Split', 'Combine']],
         ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'Spatial to FFT', 'FFT to Spatial']],
         ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
-        ['Sharpening', ['Unsharp Masking']],
+        ['Sharpen', ['Unsharp Mask']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
         ['Apply Noise', ['Additive', ['Gaussian::noise', 'Periodic'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', ['Speckle']]],
         ['Apply Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
-        ['Operations', ['Add Two Images', 'Subtract Two Images', 'Multiply Two Images', 'Divide Two Images']],
         ['Generation', ['Additive Noise', ['Gaussian::generation', 'Periodic::generation'], 'Impulse Noise', ['Salt and Pepper::generation', 'Bipolar::generation', 'Random::generation'], 'Multiplicative Noise', ['Speckle::generation']]],
+        ['Operations', ['Add Two Images', 'Subtract Two Images', 'Multiply Two Images', 'Divide Two Images']],
         ]
 
 
