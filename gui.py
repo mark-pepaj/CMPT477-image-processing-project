@@ -2883,8 +2883,6 @@ while True:
                     [sg.Text("Height"),             sg.Input(default_text=512,        key="-HEIGHT-",     size=(5, 1))],
                     [sg.Text("Width"),              sg.Input(default_text=512,        key="-WIDTH-",      size=(5, 1))],
                     [sg.Text("Background Pixels"),  sg.Input(default_text=127,        key="-BACKGROUND-", size=(5, 1))],
-                    [sg.Text("Mean"),               sg.Input(default_text=127,        key="-MEAN-",       size=(5, 1))],
-                    [sg.Text("Standard Deviation"), sg.Input(default_text=90,         key="-STD-",        size=(5, 1))],
                     [sg.Text("Sigma:"),             sg.Input(default_text=0.1,        key="-SIGMA-",      size=(5, 1))],
                     button_row("Ok", "Cancel"),
                     ]
@@ -2898,14 +2896,12 @@ while True:
                     height     = int(vals["-HEIGHT-"].strip())
                     width      = int(vals["-WIDTH-"].strip())
                     background = int(vals["-BACKGROUND-"].strip())
-                    mean       = float(vals["-MEAN-"].strip())
-                    std        = float(vals["-STD-"].strip())
                     sigma      = float(vals["-SIGMA-"].strip())
                 except ValueError:
                     sg.popup_error("Please enter a valid number")
                     continue
 
-                noise = Img.generate_noise(mean=mean, std=std, std_factor=sigma, height=height, width=width, background=background, mode=channel, noise="speckle")
+                noise = Img.generate_noise(std_factor=sigma, height=height, width=width, background=background, mode=channel, noise="speckle")
                 tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"speckle_noise"))
                 selected = select(None, tiles)
 window.close()
