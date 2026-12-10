@@ -623,69 +623,60 @@ while True:
                     if selected2 is not None:
                         is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
 
+                        error = None
                         if (selected.img.height, selected.img.width, selected.img.channels) != \
                            (selected2.img.height, selected2.img.width, selected2.img.channels):
-                            sg.popup("Images must have the same size and channels")
-                            continue
+                            error = "Images must have the same size and channels"
+                        elif selected.img.mode == "RGB" and selected2.img.mode == "RGB":
+                            lines = compare_lines(selected.img.rgb2luma(), selected2.img.rgb2luma())
+                        elif selected.img.mode in ("R", "G", "B", "L") and selected2.img.mode in ("R", "G", "B", "L"):
+                            lines = compare_lines(selected.img, selected2.img)
+                        else:
+                            error = f"Cannot compare {selected.img.mode} image with {selected2.img.mode} image."
+                    
+                        if error:
+                            sg.popup_error(error)
+                        else:
+                            layout = [
+                                    [sg.Text("Channel(s):")],
+                                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-", enable_events=True),
+                                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-",  disabled=not is_rgb, enable_events=True),
+                                     sg.Radio("R",          group_id="CHANNEL_GROUP",                 key="-R-",    disabled=not is_rgb, enable_events=True),
+                                     sg.Radio("G",          group_id="CHANNEL_GROUP",                 key="-G-",    disabled=not is_rgb, enable_events=True),
+                                     sg.Radio("B",          group_id="CHANNEL_GROUP",                 key="-B-",    disabled=not is_rgb, enable_events=True)],
+                                    *[[sg.Text(text, key=key, size=(60, 1))] for key, text in lines.items()],
+                                    button_row("Ok"),
+                                    ]
 
-                        match selected.img.mode:
-                            case "RGB":
-                                if selected2.img.mode == "RGB":
-                                    lines = compare_lines(selected.img.rgb2luma(), selected2.img.rgb2luma())
-                                else:
-                                    sg.popup_error(f"Cannot compare RGB image with {selected2.img.mode} image")
-                                    continue
-                            case "R" | "G" | "B" | "L":
-                                if selected2.img.mode in ("R", "G", "B", "L"):
-                                    lines = compare_lines(selected.img, selected2.img)
-                                else:
-                                    sg.popup_error(f"Cannot compare {selected.img.mode} image with {selected2.img.mode} image")
-                                    continue
-                            case _:
-                                sg.popup(f"Operation not supported for mode: {selected.img.mode} images")
-                                continue
- 
-
-                        layout = [
-                                [sg.Text("Channel(s):")],
-                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-", enable_events=True),
-                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-",  disabled=not is_rgb, enable_events=True),
-                                 sg.Radio("R",          group_id="CHANNEL_GROUP",                 key="-R-",    disabled=not is_rgb, enable_events=True),
-                                 sg.Radio("G",          group_id="CHANNEL_GROUP",                 key="-G-",    disabled=not is_rgb, enable_events=True),
-                                 sg.Radio("B",          group_id="CHANNEL_GROUP",                 key="-B-",    disabled=not is_rgb, enable_events=True)],
-                                *[[sg.Text(text, key=key, size=(60, 1))] for key, text in lines.items()],
-                                button_row("Ok"),
-                                ]
-
-                        win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
-                        while True:
-                            event, vals = win.read()
-                            if event in (sg.WIN_CLOSED, "Ok"):
-                                break
-                            if event in ("-RGB-", "-L-", "-R-", "-G-", "-B-"):
-                                if vals["-L-"]:
-                                    if is_rgb:
-                                        img1 = selected.img.rgb2luma()
-                                        img2 = selected2.img.rgb2luma()
-                                    else:
+                            win = sg.Window("Comparison Statistics", layout, keep_on_top=True, modal=True)
+                            while True:
+                                event, vals = win.read()
+                                if event in (sg.WIN_CLOSED, "Ok"):
+                                    break
+                                if event in ("-RGB-", "-L-", "-R-", "-G-", "-B-"):
+                                    if vals["-L-"]:
+                                        if is_rgb:
+                                            img1 = selected.img.rgb2luma()
+                                            img2 = selected2.img.rgb2luma()
+                                        else:
+                                            img1 = selected.img
+                                            img2 = selected2.img
+                                    elif vals["-RGB-"]:
                                         img1 = selected.img
                                         img2 = selected2.img
-                                elif vals["-RGB-"]:
-                                    img1 = selected.img
-                                    img2 = selected2.img
-                                elif vals["-R-"]:
-                                    img1, _, _ = selected.img.split_channels()
-                                    img2, _, _ = selected2.img.split_channels()
-                                elif vals["-G-"]:
-                                    _, img1, _ = selected.img.split_channels()
-                                    _, img2, _ = selected2.img.split_channels()
-                                elif vals["-B-"]:
-                                    _, _, img1 = selected.img.split_channels()
-                                    _, _, img2 = selected2.img.split_channels()
-                                     
-                                for key, text in compare_lines(img1, img2).items():
-                                    win[key].update(text) 
-                        win.close()
+                                    elif vals["-R-"]:
+                                        img1, _, _ = selected.img.split_channels()
+                                        img2, _, _ = selected2.img.split_channels()
+                                    elif vals["-G-"]:
+                                        _, img1, _ = selected.img.split_channels()
+                                        _, img2, _ = selected2.img.split_channels()
+                                    elif vals["-B-"]:
+                                        _, _, img1 = selected.img.split_channels()
+                                        _, _, img2 = selected2.img.split_channels()
+                                         
+                                    for key, text in compare_lines(img1, img2).items():
+                                        win[key].update(text) 
+                            win.close()
 
                     for t in (selected, selected2):
                         if t is not None:
@@ -1583,7 +1574,7 @@ while True:
                         for i, k in enumerate(("-R-", "-G-", "-B-")):
                             if vals[k]:
                                 channels[i] = channels[i].apply_noise(std_factor=std_factor, noise="gaussian")
-                        filtered_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
+                        noisy_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
 
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_gaussian_noise"))
@@ -1641,7 +1632,7 @@ while True:
                         for i, k in enumerate(("-R-", "-G-", "-B-")):
                             if vals[k]:
                                 channels[i] = channels[i].apply_noise(p=p, noise="salt and pepper")
-                        filtered_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
+                        noisy_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
 
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_s&p_impulse"))
@@ -1703,7 +1694,7 @@ while True:
                         for i, k in enumerate(("-R-", "-G-", "-B-")):
                             if vals[k]:
                                 channels[i] = channels[i].apply_noise(p=p, n1=n1, n2=n2, noise="bipolar")
-                        filtered_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
+                        noisy_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
 
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_bipolar"))
@@ -1765,7 +1756,7 @@ while True:
                         for i, k in enumerate(("-R-", "-G-", "-B-")):
                             if vals[k]:
                                 channels[i] = channels[i].apply_noise(p=p, n_min=n_min, n_max=n_max, noise="random")
-                        filtered_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
+                        noisy_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
 
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=noisy_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_random_impulse"))
@@ -2072,7 +2063,7 @@ while True:
                     tiles.append(Tile(img=blurred_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_defocus_blur"))
                     selected = select(None, tiles)
 
-        case "Unsharp Masking":
+        case "Unsharp Mask":
             if not selected:
                 sg.popup("Please select an image")
             else:
@@ -2120,14 +2111,14 @@ while True:
                     
                     if vals["-L-"]:
                         if is_rgb:
-                            filtered_img = selected.img.rgb2luma().unsharp_mask(k=k).luma2rgb()
+                            filtered_img = selected.img.rgb2luma().unsharp_mask(k=k, mode=mode).luma2rgb()
                         else:
-                            filtered_img = selected.img.unsharp_mask(k=k)
+                            filtered_img = selected.img.unsharp_mask(k=k, mode=mode)
                     else:
                         channels = list(selected.img.split_channels())
-                        for i, k in enumerate(("-R-", "-G-", "-B-")):
-                            if vals[k]:
-                                channels[i] = channels[i].unsharp_mask(k=k)
+                        for i, c in enumerate(("-R-", "-G-", "-B-")):
+                            if vals[c]:
+                                channels[i] = channels[i].unsharp_mask(k=k, mode=mode)
                         filtered_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
 
                     stem = Path(selected.filename).stem
