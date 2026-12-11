@@ -30,7 +30,7 @@ def kernel_popup(window_size=3):
     try:
         return np.array([[float(vals[(i, j)]) for j in range(window_size)] for i in range(window_size)])
     except ValueError:
-        sg.popup_error("Every box must be a number", keep_on_top=True)
+        popup_error("Every box must be a number", keep_on_top=True)
         return None 
 
 
@@ -57,6 +57,16 @@ def load_W_from_file(file_path=None):
 
 def button_row(*labels):
     return [sg.Push(), *[sg.Button(l) for l in labels], sg.Push()]
+
+
+# error message with a centred Ok button (sg.popup_error has an "Error" button
+# and no way to centre it); Enter or Ok closes it
+def popup_error(*messages, title="Error", keep_on_top=None):
+    layout = [
+            [sg.Text("\n".join(str(m) for m in messages))],
+            [sg.Push(), sg.Button("Ok", bind_return_key=True, focus=True), sg.Push()],
+            ]
+    sg.Window(title, layout, keep_on_top=keep_on_top, modal=True).read(close=True)
 
 
 class Tile:
@@ -263,7 +273,7 @@ while True:
 
         case "Save":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 save_path = sg.popup_get_file(
                         "Save Image As",
@@ -279,10 +289,10 @@ while True:
 
         case "RGB to L":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode != "RGB":
-                    sg.popup("Image must be RGB")
+                    popup_error("Image must be RGB", keep_on_top=True)
                 else:
                     luma_img = selected.img.rgb2luma()
                     stem = Path(selected.filename).stem
@@ -291,25 +301,25 @@ while True:
 
         case "L to RGB":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode == "L":
                     if selected.img.uv is None:
-                        sg.popup("U and V channels needed for conversion")
+                        popup_error("U and V channels needed for conversion", keep_on_top=True)
                     else:
                         rgb_img = selected.img.luma2rgb()
                         stem = Path(selected.filename).stem
                         tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                         selected = select(None, tiles)
                 else:
-                    sg.popup("Image mode must be L")
+                    popup_error("Image mode must be L", keep_on_top=True)
 
         case "RGB to YUV":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode != "RGB":
-                    sg.popup("Image mode must be RGB")
+                    popup_error("Image mode must be RGB", keep_on_top=True)
                 else:
                     yuv_img = selected.img.rgb2yuv()
                     stem = Path(selected.filename).stem
@@ -318,10 +328,10 @@ while True:
 
         case "YUV to RGB":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode != "YUV":
-                    sg.popup("Image mode must be YUV")
+                    popup_error("Image mode must be YUV", keep_on_top=True)
                 else:
                     rgb_img = selected.img.yuv2rgb()
                     stem = Path(selected.filename).stem
@@ -330,10 +340,10 @@ while True:
         
         case "RGB to HSI":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode != "RGB":
-                    sg.popup("Image mode must be RGB")
+                    popup_error("Image mode must be RGB", keep_on_top=True)
                 else:
                     hsi_img = selected.img.rgb2hsi()
                     stem = Path(selected.filename).stem
@@ -342,10 +352,10 @@ while True:
 
         case "HSI to RGB":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode != "HSI":
-                    sg.popup("Image mode must be HSI")
+                    popup_error("Image mode must be HSI", keep_on_top=True)
                 else:
                     rgb_img = selected.img.hsi2rgb()
                     stem = Path(selected.filename).stem
@@ -354,10 +364,10 @@ while True:
     
         case "Spatial to FFT":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode not in ("RGB", "R", "G", "B", "L"):
-                    sg.popup("Image must be in spatial domain")
+                    popup_error("Image must be in spatial domain", keep_on_top=True)
                 else:
                     img_fft = selected.img.spatial2fft()
                     stem = Path(selected.filename).stem
@@ -366,10 +376,10 @@ while True:
 
         case "FFT to Spatial":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode not in ("FFT", "FR", "FG", "FB"):
-                    sg.popup("Image must be in frequency domain")
+                    popup_error("Image must be in frequency domain", keep_on_top=True)
                 else:
                     spatial_img = selected.img.fft2spatial()
                     stem = Path(selected.filename).stem
@@ -378,10 +388,10 @@ while True:
 
         case "Split":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.channels == 1:
-                    sg.popup("Cannot split image with one channel")
+                    popup_error("Cannot split image with one channel", keep_on_top=True)
                 else:
                     c1, c2, c3 = selected.img.split_channels()
                     stem = Path(selected.filename).stem
@@ -392,10 +402,10 @@ while True:
 
         case "Combine":
             if len(tiles) < 3:
-                sg.popup("Three Images Needed to Combine")
+                popup_error("Three Images Needed to Combine", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     is_rgb = selected.img.mode == "RGB"
                     names = [t.filename for t in tiles]
@@ -414,7 +424,7 @@ while True:
                     if event == "Ok":
                         chosen = [by_name.get(vals[k]) for k in ("-C1-", "-C2-", "-C3-")]
                         if None in chosen:
-                            sg.popup("Please Select 3 Images")
+                            popup_error("Please Select 3 Images", keep_on_top=True)
                         else:
                             c1, c2, c3 = (t.img for t in chosen)
                             combined_img = Img.combine_channels(c1=c1, c2=c2, c3=c3)
@@ -424,7 +434,7 @@ while True:
 
         case "Zero Pad":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 layout = [
                         [sg.Text("Pad Width"), sg.Input(default_text=1, key="-PWIDTH-", size=(4, 1))],
@@ -438,7 +448,7 @@ while True:
                     try:
                         pad_width = int(vals["-PWIDTH-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number", keep_on_top=True)
+                        popup_error("Please enter a valid number", keep_on_top=True)
                         continue
 
                     padded_img = selected.img.pad(pad_width=pad_width, mode="zero")
@@ -448,7 +458,7 @@ while True:
 
         case "Mirror":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 layout = [
                         [sg.Text("Pad Width"), sg.Input(default_text=1, key="-PWIDTH-", size=(4, 1))],
@@ -462,7 +472,7 @@ while True:
                     try:
                         pad_width = int(vals["-PWIDTH-"])
                     except ValueError:
-                        sg.popup_error("Please enter a valid number", keep_on_top=True)
+                        popup_error("Please enter a valid number", keep_on_top=True)
                         continue
 
                     padded_img = selected.img.pad(pad_width=pad_width, mode="mirror")
@@ -473,14 +483,14 @@ while True:
         case "Apodization":
             pass
 #            if not selected:
-#                sg.popup("Please select an image")
+#                popup_error("Please select an image", keep_on_top=True)
 #            else:
 #                padded_img = selected.img.pad(pad_width=pad_width, mode="apodize")
 #                tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_apodization"))
 
         case "Show Stats":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 def stat_lines(img):
                             height, width, channels, minimum, maximum, mean, var, std, snr = img.stats()
@@ -501,7 +511,7 @@ while True:
                     case "R" | "G" | "B" | "L":
                         lines = stat_lines(selected.img)
                     case _:
-                        sg.popup(f"Operation not supported for mode: {selected.img.mode} images")
+                        popup_error(f"Operation not supported for mode: {selected.img.mode} images", keep_on_top=True)
                         continue
 
                 layout = [
@@ -540,7 +550,7 @@ while True:
 
         case "Show Histogram":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
 
@@ -585,10 +595,10 @@ while True:
 
         case "Compare Two Images":
             if len(tiles) < 2:
-                sg.popup("Two images are needed to compare")
+                popup_error("Two images are needed to compare", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     def compare_lines(img1, img2):
                         mse, rmse, psnr = img1.compare(comparison_img=img2, stats=[])
@@ -635,7 +645,7 @@ while True:
                             error = f"Cannot compare {selected.img.mode} image with {selected2.img.mode} image."
                     
                         if error:
-                            sg.popup_error(error)
+                            popup_error(error)
                         else:
                             layout = [
                                     [sg.Text("Channel(s):")],
@@ -688,10 +698,10 @@ while True:
                         
         case "Show BSNR":
             if len(tiles) < 2:
-                sg.popup("Two Images Needed to Compare")
+                popup_error("Two Images Needed to Compare", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     is_rgb = selected.img.mode == "RGB"
                     names = [t.filename for t in tiles]
@@ -716,7 +726,7 @@ while True:
                     if event == "Ok":
                         chosen = [by_name.get(vals[k]) for k in ("-BLURRED-", "-DEBLURRED-")]
                         if None in chosen:
-                            sg.popup("Please Select 2 Images")
+                            popup_error("Please Select 2 Images", keep_on_top=True)
                         else:
                             blurry, deblurred = (t.img for t in chosen)
                             all_rgb = all(im.mode == "RGB" for im in (blurry, deblurred))
@@ -753,10 +763,10 @@ while True:
 
         case "Show ISNR":
             if len(tiles) < 3:
-                sg.popup("Three Images Needed to Compare")
+                popup_error("Three Images Needed to Compare", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     is_rgb = selected.img.mode == "RGB"
                     names = [t.filename for t in tiles]
@@ -783,7 +793,7 @@ while True:
                     if event == "Ok":
                         chosen = [by_name.get(vals[k]) for k in ("-IDEAL-", "-BLURRED-", "-DEBLURRED-")]
                         if None in chosen:
-                            sg.popup("Please Select 3 Images")
+                            popup_error("Please Select 3 Images", keep_on_top=True)
                         else:
                             ideal, blurry, deblurred = (t.img for t in chosen)
                             all_rgb = all(im.mode == "RGB" for im in (ideal, blurry, deblurred))
@@ -824,7 +834,7 @@ while True:
 
         case "Show Magnitude Spectrum (2D)":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
 
@@ -872,7 +882,7 @@ while True:
 
         case "Show Magnitude Spectrum (3D)":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -921,7 +931,7 @@ while True:
 
         case "Linear Convolution w/ Window":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -961,21 +971,21 @@ while True:
                         try:
                             W = np.atleast_2d(load_W_from_file(file))
                         except ValueError:
-                            sg.popup("Could not read kernel file", keep_on_top=True)
+                            popup_error("Could not read kernel file", keep_on_top=True)
                             continue
 
                         if W.shape[0] != W.shape[1] or W.shape[0] % 2 == 0:
-                            sg.popup_error("Kernel must be square and odd", keep_on_top=True)
+                            popup_error("Kernel must be square and odd", keep_on_top=True)
                             continue
                         win["-WSIZE-"].update(value=W.shape[0])
                     elif event == "Enter kernel":
                         W = kernel_popup(window_size=int(vals["-WSIZE-"]))
                     elif event == "Ok":
                         if W is None:
-                            sg.popup("Please load or enter a kernel", keep_on_top=True)
+                            popup_error("Please load or enter a kernel", keep_on_top=True)
                             continue
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1004,7 +1014,7 @@ while True:
 
         case "Mean Filter":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1034,7 +1044,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1063,7 +1073,7 @@ while True:
         
         case "Smart Mean (Gaussian Filter)":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1094,7 +1104,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1107,7 +1117,7 @@ while True:
                     try:
                         sigma = float(vals["-SIGMA-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1128,7 +1138,7 @@ while True:
 
         case "Median Filter":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1155,7 +1165,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1182,7 +1192,7 @@ while True:
         
         case "Differential Rank Impulse Detector (DRID)":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1229,7 +1239,7 @@ while True:
                         elif vals["-MEDIAN-"]:
                             mode = "median"
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1255,7 +1265,7 @@ while True:
 
         case "Rank Order (EV)":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1288,7 +1298,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1303,7 +1313,7 @@ while True:
                         EV_scaler = float(vals["-SCALER-"].strip())
                         iterations = int(vals["-ITERS-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1324,7 +1334,7 @@ while True:
             
         case "Rank Order (ER)":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1352,7 +1362,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1380,7 +1390,7 @@ while True:
         
         case "Wiener":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 # this section was generated using Cluade
                 is_rgb = selected.img.mode == "RGB"
@@ -1435,11 +1445,11 @@ while True:
                             params = {"blur": blur, "alpha": float(vals["-ALPHA-"])}
                             params.update({name: (float if name == "sigma" else int)(vals[key]) for name, key in inputs.items()})
                         except ValueError:
-                            sg.popup_error("All fields must be numbers.", keep_on_top=True)
+                            popup_error("All fields must be numbers.", keep_on_top=True)
                             continue
 
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1463,7 +1473,7 @@ while True:
                     selected = select(None, tiles)
         case "Ideal Mask":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1490,7 +1500,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1500,7 +1510,7 @@ while True:
                     try:
                         D_0 =  int(vals["-D0-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1523,7 +1533,7 @@ while True:
 
         case "Gaussian::noise":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1550,7 +1560,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1561,7 +1571,7 @@ while True:
                     try:
                         std_factor =  float(vals["-STDFACTOR-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1582,7 +1592,7 @@ while True:
         
         case "Salt and Pepper":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1609,7 +1619,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1619,7 +1629,7 @@ while True:
                     try:
                         p = float(vals["-PROB-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1640,7 +1650,7 @@ while True:
 
         case "Bipolar":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1669,7 +1679,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1681,7 +1691,7 @@ while True:
                         n1 = int(vals["-N1-"].strip())
                         n2 = int(vals["-N2-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1702,7 +1712,7 @@ while True:
 
         case "Random":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1731,7 +1741,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1743,7 +1753,7 @@ while True:
                         n_min = int(vals["-MIN-"].strip())
                         n_max = int(vals["-MAX-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1764,7 +1774,7 @@ while True:
 
         case "Speckle":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1791,7 +1801,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1801,7 +1811,7 @@ while True:
                     try:
                         sigma = float(vals["-SIGMA-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1822,7 +1832,7 @@ while True:
 
         case "Periodic": 
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 values = [round(i * np.pi / 8, 4) for i in range(8)]
@@ -1853,7 +1863,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1866,7 +1876,7 @@ while True:
                         fx        = float(vals["-FX-"].strip())
                         fy        = float(vals["-FY-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number")
+                        popup_error("Please enter a valid number")
                         continue
 
                     if vals["-L-"]:
@@ -1888,7 +1898,7 @@ while True:
 
         case "Gaussian::blur":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 values = [round(i * 0.05, 2) for i in range(1, 101)]
@@ -1919,7 +1929,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -1947,7 +1957,7 @@ while True:
         
         case "Motion":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -1978,7 +1988,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2007,7 +2017,7 @@ while True:
 
         case "Defocus":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2037,7 +2047,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2065,7 +2075,7 @@ while True:
 
         case "Unsharp Mask":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2095,7 +2105,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2106,7 +2116,7 @@ while True:
                     try:
                         k = float(vals["-K-"].strip())
                     except ValueError:
-                        sg.popup_error("Please enter a valid number", keep_on_top=True)
+                        popup_error("Please enter a valid number", keep_on_top=True)
                         continue
                     
                     if vals["-L-"]:
@@ -2127,7 +2137,7 @@ while True:
 
         case "Laplace 1":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2163,7 +2173,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2192,7 +2202,7 @@ while True:
 
         case "Laplace 2":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2227,7 +2237,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2256,7 +2266,7 @@ while True:
 
         case "Directional Laplace":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2293,7 +2303,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2330,7 +2340,7 @@ while True:
 
         case "Sobel":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2365,7 +2375,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2394,7 +2404,7 @@ while True:
 
         case "Prewitt":
             if not selected:
-                sg.popup("Please select an image")
+                popup_error("Please select an image", keep_on_top=True)
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
@@ -2429,7 +2439,7 @@ while True:
 
                     if event == "Ok":
                         if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            sg.popup("Please choose at least one channel", keep_on_top=True)
+                            popup_error("Please choose at least one channel", keep_on_top=True)
                             continue
                         confirmed = True
                         break
@@ -2458,10 +2468,10 @@ while True:
 
         case "Add Two Images":
             if len(tiles) < 2:
-                sg.popup("Two images needed")
+                popup_error("Two images needed", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
                     graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
@@ -2519,10 +2529,10 @@ while True:
     
         case "Subtract Two Images":
             if len(tiles) < 2:
-                sg.popup("Two images needed")
+                popup_error("Two images needed", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
                     graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
@@ -2578,10 +2588,10 @@ while True:
 
         case "Multiply Two Images":
             if len(tiles) < 2:
-                sg.popup("Two images needed")
+                popup_error("Two images needed", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
                     graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
@@ -2637,10 +2647,10 @@ while True:
 
         case "Divide Two Images":
             if len(tiles) < 2:
-                sg.popup("Two images needed")
+                popup_error("Two images needed", keep_on_top=True)
             else:
                 if not selected:
-                    sg.popup("Please select an image")
+                    popup_error("Please select an image", keep_on_top=True)
                 else:
                     graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
                     graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
@@ -2723,7 +2733,7 @@ while True:
                     std        =  float(vals["-STD-"].strip())
                     std_factor =  float(vals["-STDFACTOR-"].strip())
                 except ValueError:
-                    sg.popup_error("Please enter a valid number")
+                    popup_error("Please enter a valid number")
                     continue
 
                 noise = Img.generate_noise(mean=mean, std=std, std_factor=std_factor, height=height, width=width, background=background, mode=channel, noise="gaussian")
@@ -2760,7 +2770,7 @@ while True:
                     fx         = float(vals["-FX-"].strip())
                     fy         = float(vals["-FY-"].strip())
                 except ValueError:
-                    sg.popup_error("Please enter a valid number")
+                    popup_error("Please enter a valid number")
                     continue
 
                 noise = Img.generate_noise(amplitude=amplitude, phase=phase, fx=fx, fy=fy, height=height, width=width, background=background, mode=channel, noise="periodic")
@@ -2791,7 +2801,7 @@ while True:
                     background = int(vals["-BACKGROUND-"].strip())
                     p          = float(vals["-PROB-"].strip())
                 except ValueError:
-                    sg.popup_error("Please enter a valid number")
+                    popup_error("Please enter a valid number")
                     continue
 
                 noise = Img.generate_noise(p=p, height=height, width=width, background=background, mode=channel, noise="salt and pepper")
@@ -2825,7 +2835,7 @@ while True:
                     n1 = int(vals["-N1-"].strip())
                     n2 = int(vals["-N2-"].strip())
                 except ValueError:
-                    sg.popup_error("Please enter a valid number")
+                    popup_error("Please enter a valid number")
                     continue
 
                 noise = Img.generate_noise(p=p, n1=n1, n2=n2, height=height, width=width, background=background, mode=channel, noise="bipolar")
@@ -2859,7 +2869,7 @@ while True:
                     n_min = int(vals["-MIN-"].strip())
                     n_max = int(vals["-MAX-"].strip())
                 except ValueError:
-                    sg.popup_error("Please enter a valid number")
+                    popup_error("Please enter a valid number")
                     continue
 
                 noise = Img.generate_noise(p=p, n_min=n_min, n_max=n_max, height=height, width=width, background=background, mode=channel, noise="random")
@@ -2889,7 +2899,7 @@ while True:
                     background = int(vals["-BACKGROUND-"].strip())
                     sigma      = float(vals["-SIGMA-"].strip())
                 except ValueError:
-                    sg.popup_error("Please enter a valid number")
+                    popup_error("Please enter a valid number")
                     continue
 
                 noise = Img.generate_noise(std_factor=sigma, height=height, width=width, background=background, mode=channel, noise="speckle")
