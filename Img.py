@@ -1237,10 +1237,11 @@ class Img:
 #        return Img(img=rotated_img, mode=self.mode, dtype=self.dtype)
 
 
-    def horizontal_flip(self):
-        flipped_img = Img(img=self.img[::-1, :, :], mode=self.mode, dtype=self.dtype)
-        return flipped_img
+    def flip(self, axis="x"):
+        assert axis in ("x", "y"), f"flip() expected axis in (x, y), got {axis}"
+        if axis == "x":
+            flipped_img = Img(img=self.img[::-1, :, :], mode=self.mode, dtype=self.dtype)
+        else:
+            flipped_img = Img(img=self.img[:, ::-1, :], mode=self.mode, dtype=self.dtype)
 
-    def vertical_flip(self):
-        flipped_img = Img(img=self.img[:, ::-1, :], mode=self.mode, dtype=self.dtype)
         return flipped_img

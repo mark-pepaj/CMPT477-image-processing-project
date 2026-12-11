@@ -2909,19 +2909,33 @@ while True:
                 selected = select(None, tiles)
 
 
-        case "Rotate 90° Clockwise":
-            if not selected:
-                popup_error("Please select an image", keep_on_top=True)
-            else:
-                R = np.array([
-                    [np.cos(theta)]
-                    []
-                    ])
+#        case "Rotate 90° Clockwise":
+#            if not selected:
+#                popup_error("Please select an image", keep_on_top=True)
+#            else:
+#                selected.img.rotate()
+#                
+#        case "Rotate 90° Counterclockwise":
+#            if not selected:
+#                popup_error("Please select an image", keep_on_top=True)
+#            else:
+        
 
-        case "Rotate 90° Counterclockwise":
+        case "Horizontal Flip":
             if not selected:
                 popup_error("Please select an image", keep_on_top=True)
             else:
+                flipped_img = selected.img.flip(axis="y")
+                tiles.append(Tile(img=flipped_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"horizontal_flip"))
+                selected = select(None, tiles)
+
+        case "Vertical Flip":
+            if not selected:
+                popup_error("Please select an image", keep_on_top=True)
+            else:
+                flipped_img = selected.img.flip(axis="x")
+                tiles.append(Tile(img=flipped_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"vertical_flip"))
+                selected = select(None, tiles)
 
 
         case "Clear All":
