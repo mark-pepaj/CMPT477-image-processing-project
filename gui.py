@@ -59,14 +59,36 @@ def button_row(*labels):
     return [sg.Push(), *[sg.Button(l) for l in labels], sg.Push()]
 
 
-# error message with a centred Ok button (sg.popup_error has an "Error" button
-# and no way to centre it); Enter or Ok closes it
 def popup_error(*messages, title="Error", keep_on_top=None):
     layout = [
             [sg.Text("\n".join(str(m) for m in messages))],
             [sg.Push(), sg.Button("Ok", bind_return_key=True, focus=True), sg.Push()],
             ]
     sg.Window(title, layout, keep_on_top=keep_on_top, modal=True).read(close=True)
+
+
+def checkbox_loop():
+    confirmed = False
+
+    while True:
+        event, vals = win.read()
+        if event in (sg.WIN_CLOSED, "Cancel"):
+            break
+
+        if event in ("-L-", "-RGB-"):                
+            for k in ("-R-", "-G-", "-B-"):
+                win[k].update(disabled=vals["-L-"])
+
+        if event == "Ok":
+            if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
+                popup_error("Please choose at least one channel", keep_on_top=True)
+                continue
+            confirmed = True
+            break
+    win.close()
+
+    return confirmed, vals
+
 
 
 class Tile:
@@ -518,7 +540,6 @@ while True:
 
                 layout = [
                     [sg.Radio("L",   group_id="CHANNEL_GROUP", default=True, key="-L-",   enable_events=True),
-                     sg.Radio("RGB", group_id="CHANNEL_GROUP",               key="-RGB-", enable_events=True, disabled=not is_rgb),
                      sg.Radio("R",   group_id="CHANNEL_GROUP",               key="-R-",   enable_events=True, disabled=not is_rgb),
                      sg.Radio("G",   group_id="CHANNEL_GROUP",               key="-G-",   enable_events=True, disabled=not is_rgb),
                      sg.Radio("B",   group_id="CHANNEL_GROUP",               key="-B-",   enable_events=True, disabled=not is_rgb)],
@@ -531,21 +552,18 @@ while True:
                     event, vals = win.read()
                     if event in (sg.WIN_CLOSED, "Ok"):
                         break
-                    if event in ("-RGB-", "-L-", "-R-", "-G-", "-B-"):
+                    if event in ("-L-", "-R-", "-G-", "-B-"):
                         if vals["-L-"]:
                             if is_rgb:
                                 img = selected.img.rgb2luma()
                             else:
                                 img = selected.img
-                        elif vals["-RGB-"]:
-                            img = selected.img
-                        elif vals["-R-"]:
-                            img, _, _ = selected.img.split_channels()
-                        elif vals["-G-"]:
-                            _, img, _ = selected.img.split_channels()
-                        elif vals["-B-"]:
-                            _, _, img = selected.img.split_channels()
-                             
+                        else:
+                            channels = list(selected.img.split_channels())
+                            for i, k in enumerate(("-R-", "-G-", "-B-")):
+                                if vals[k]:
+                                    img = channels[i]
+
                         for key, text in stat_lines(img).items():
                             win[key].update(text) 
                 win.close()
@@ -652,7 +670,6 @@ while True:
                             layout = [
                                     [sg.Text("Channel(s):")],
                                     [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-", enable_events=True),
-                                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-",  disabled=not is_rgb, enable_events=True),
                                      sg.Radio("R",          group_id="CHANNEL_GROUP",                 key="-R-",    disabled=not is_rgb, enable_events=True),
                                      sg.Radio("G",          group_id="CHANNEL_GROUP",                 key="-G-",    disabled=not is_rgb, enable_events=True),
                                      sg.Radio("B",          group_id="CHANNEL_GROUP",                 key="-B-",    disabled=not is_rgb, enable_events=True)],
@@ -665,7 +682,7 @@ while True:
                                 event, vals = win.read()
                                 if event in (sg.WIN_CLOSED, "Ok"):
                                     break
-                                if event in ("-RGB-", "-L-", "-R-", "-G-", "-B-"):
+                                if event in ("-L-", "-R-", "-G-", "-B-"):
                                     if vals["-L-"]:
                                         if is_rgb:
                                             img1 = selected.img.rgb2luma()
@@ -673,18 +690,14 @@ while True:
                                         else:
                                             img1 = selected.img
                                             img2 = selected2.img
-                                    elif vals["-RGB-"]:
-                                        img1 = selected.img
-                                        img2 = selected2.img
-                                    elif vals["-R-"]:
-                                        img1, _, _ = selected.img.split_channels()
-                                        img2, _, _ = selected2.img.split_channels()
-                                    elif vals["-G-"]:
-                                        _, img1, _ = selected.img.split_channels()
-                                        _, img2, _ = selected2.img.split_channels()
-                                    elif vals["-B-"]:
-                                        _, _, img1 = selected.img.split_channels()
-                                        _, _, img2 = selected2.img.split_channels()
+                                    else:
+                                        img1_channels = list(selected.img.split_channels())
+                                        img2_channels = list(selected2.img.split_channels())
+
+                                        for i, k in enumerate(("-R-", "-G-", "-B-")):
+                                            if vals[k]:
+                                                img1 = img1_channels[i] 
+                                                img2 = img2_channels[i] 
                                          
                                     for key, text in compare_lines(img1, img2).items():
                                         win[key].update(text) 
@@ -993,7 +1006,6 @@ while True:
                         break
                 win.close()
 
-
                 if confirmed:
                     mode = "frequency" if vals["-FREQ-"] else "spatial"
 
@@ -1033,25 +1045,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Mean Filter Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-                
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     window_size = int(vals["-WSIZE-"])
@@ -1093,26 +1087,8 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Smart Mean Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
+                confirmed, vals = checkbox_loop()
 
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-
-                win.close()
-                
                 if confirmed:
                     window_size = int(vals["-WSIZE-"])
                     mode = "frequency" if vals["-FREQ-"] else "spatial"
@@ -1154,24 +1130,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Median Filter Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     window_size = int(vals["-WSIZE-"])
@@ -1287,24 +1246,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Rank Order (EV) Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     window_size = int(vals["-WSIZE-"])
@@ -1351,24 +1293,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Rank Order (ER) Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     window_size = int(vals["-WSIZE-"])
@@ -1489,24 +1414,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Ideal Filter Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1549,25 +1457,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Gaussian Noise Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
-
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1608,24 +1498,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Salt & Pepper Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1668,24 +1541,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Bipolar Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1730,24 +1586,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Random Impulse Noise Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1790,24 +1629,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Speckle Noise Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1852,24 +1674,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Periodic Noise Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     try:
@@ -1918,24 +1723,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     mode = "frequency" if vals["-FREQ-"] else "spatial"
@@ -1977,25 +1765,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Motion Blur Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
-
+                confirmed, vals = checkbox_loop()
                 if confirmed:
                     mode = "frequency" if vals["-FREQ-"] else "spatial"
                     length = int(vals["-LENGTH-"])
@@ -2036,24 +1806,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Defocus Blur Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     mode   = "frequency" if vals["-FREQ-"] else "spatial"
@@ -2094,25 +1847,6 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Unsharp Mask Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
-
                 if confirmed:
                     mode = "frequency" if vals["-FREQ-"] else "spatial"
                     try:
@@ -2162,25 +1896,7 @@ while True:
                         ]
 
                 win = sg.Window("Laplace 1 Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
-
+                confirmed, vals = checkbox_loop()
                 if confirmed:
                     direction = "upward" if vals["-UP-"] else "downward"
                     add_mean = True if vals["-ADD_MEAN-"] else False
@@ -2226,25 +1942,6 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Laplace 2 Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
-
                 if confirmed:
                     direction = "upward" if vals["-UP-"] else "downward"
                     add_mean = True if vals["-ADD_MEAN-"] else False
@@ -2292,24 +1989,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Directional Laplace Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     if vals["-HORIZONTAL-"]:
@@ -2364,24 +2044,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Sobel Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     direction = "horizontal" if vals["-HORIZONTAL-"] else "vertical"
@@ -2428,24 +2091,7 @@ while True:
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Prewitt Parameters", layout, keep_on_top=True, modal=True)
-                confirmed = False
-
-                while True:
-                    event, vals = win.read()
-                    if event in (sg.WIN_CLOSED, "Cancel"):
-                        break
-
-                    if event in ("-L-", "-RGB-"):                
-                        for k in ("-R-", "-G-", "-B-"):
-                            win[k].update(disabled=vals["-L-"])
-
-                    if event == "Ok":
-                        if vals["-RGB-"] and not any(vals[k] for k in ("-R-", "-G-", "-B-")):
-                            popup_error("Please choose at least one channel", keep_on_top=True)
-                            continue
-                        confirmed = True
-                        break
-                win.close()
+                confirmed, vals = checkbox_loop()
 
                 if confirmed:
                     direction = "horizontal" if vals["-HORIZONTAL-"] else "vertical"
