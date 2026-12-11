@@ -13,6 +13,7 @@ This software provides the following features in general:
 - addition, subtraction, multiplication, division of two images with each other
 - color channel transformations
 - Fourier transform and inverse Fourier transform
+- rotate and flip an image
 
 
 ## Features:
@@ -99,4 +100,10 @@ The options are as follows, from left to right on the toolbar:
     - Subtract Two Images
     - Multiply Two Images
     - Divide Two Images
-
+- Orientation
+    - Rotate 90° Clockwise
+    - Rotate 90° Counterclockwise
+    - Horizontal Flip
+    - Vertical Flip
+- Windows
+    - Clear All
