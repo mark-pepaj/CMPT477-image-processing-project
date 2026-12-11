@@ -182,7 +182,7 @@ class Img:
 
         for i in range(self.height):
             for j in range(self.width):
-                histogram[np.clip(int(round(img[i, j])), 0, 255)] += 1
+                histogram[np.clip(int(np.round(img[i, j])), 0, 255)] += 1
         
         dpi = 75
         fig = Figure(figsize=(self.width / dpi, self.height / dpi), dpi=dpi)
@@ -201,7 +201,8 @@ class Img:
         fig.savefig(buf, format="png")
         buf.seek(0)
 
-        return Img(img=np.array(Image.open(buf)), mode=self.mode, dtype=self.dtype)
+        return Img(img=np.array(Image.open(buf).convert("L")), mode="L", dtype=self.dtype)
+
 
     def magnitude_spectrum(self, dimensions=2):
         if self.mode not in ("FFT", "FR", "FG", "FB"):
@@ -215,7 +216,7 @@ class Img:
         magnitude = magnitude.reshape(magnitude.shape[0], magnitude.shape[1], -1)
 
         if dimensions == 2:
-            return Img(img=magnitude.squeeze(), mode=self.mode, dtype=self.dtype)
+            return Img(img=magnitude.squeeze(), mode="L", dtype=self.dtype)
         
         magnitude = magnitude.squeeze()
 
@@ -233,7 +234,7 @@ class Img:
         fig.savefig(buf, format="png")
         buf.seek(0)
 
-        return Img(img=np.array(Image.open(buf)), mode=self.mode, dtype=self.dtype)
+        return Img(img=np.array(Image.open(buf).convert("RGB")), mode="RGB", dtype=self.dtype)
 
         
     
@@ -462,7 +463,7 @@ class Img:
                 x, y = random.randint(0, self.height - 1), random.randint(0, self.width - 1)
                 pixel_value = random.randint(n_min, n_max)
                 noise[x, y, k] = pixel_value 
-        return np.clip(np.round(noise, 0, 255))
+        return np.clip(np.round(noise), 0, 255)
 
 
     def speckle_noise(self, std_factor=0.05):
@@ -473,12 +474,10 @@ class Img:
             
 
     def periodic_noise(self, amplitude=30, phase=0, fx=10, fy=0):
-        x = np.arange(self.height)
-        y = np.arange(self.width)
-        Y, X = np.meshgrid(x, y)
+        X, Y = np.mgrid[0:self.height, 0:self.width]
 
-        sinusoid = amplitude * np.sin(2 * np.pi * (fx * X / self.width + fy * Y / self.height) + phase)
-        noise = self.img.astype(np.float64) + sinusoid.reshape(512, 512, -1)
+        sinusoid = amplitude * np.sin(2 * np.pi * (fx * X / self.height + fy * Y / self.width) + phase)
+        noise = self.img.astype(np.float64) + sinusoid[:, :, None]
 
         return np.clip(np.round(noise), 0, 255)
 
@@ -493,7 +492,7 @@ class Img:
             case "gaussian":
                 std *= std_factor
 
-                noise = canvas.img.copy()
+                noise_model = canvas.img.copy()
 
                 for k in range(channels):
                     noisy_canvas   = canvas.gaussian_noise(mean=mean, std=std)
@@ -589,7 +588,7 @@ class Img:
 
 
     # takes a kernel and performs linear convolution with the image and the kernel
-    def linear_convolution_with_window(self, W, mode="spatial"):
+    def linear_convolution_with_window(self, W, mode="spatial", clip=True):
         window_size = W.shape[0]
         filtered_img = self.img.copy()
         match mode:
@@ -601,11 +600,13 @@ class Img:
                             window = img[i:window_size+i, j:window_size+j, k]
                             filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
             case "frequency":
-                H = self.spatial_to_frequency(W=W, pad_height=self.height, pad_width=self.width)
+                H = self.spatial_to_frequency(W=W[::-1, ::-1], pad_height=self.height, pad_width=self.width)
                 G = np.fft.fft2(self.img, axes=(0, 1))
                 filtered_img = np.fft.ifft2(G * H[:, :, None], axes=(0, 1)).real
 
-        filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode, dtype=self.dtype)
+        filtered_img = Img(img=filtered_img, mode=self.mode, dtype=self.dtype)
+        if clip:
+            filtered_img.img = np.clip(np.round(filtered_img.img), 0, 255)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img 
     
@@ -817,7 +818,7 @@ class Img:
                         if difference >= s:
                             if mode == "median":
                                 filtered_img[i, j, k] = variational_series[median_index]
-                            elif mode in ("mean", "smart mean", "linear convolution"):
+                            elif mode in ("mean", "smart_mean", "linear_convolution"):
                                 filtered_img[i, j, k] = (window.reshape(1, -1) @ W.reshape(-1, 1)).item()
                             elif mode == "rank_order_er":
                                 variational_series_ranks = np.arange(variational_series.shape[0])
@@ -979,7 +980,7 @@ class Img:
             # downward
             W = np.array([[0, 1, 0], [1, -4, 1], [0, 1, 0]])
         
-        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode, clip=not add_mean)
 
         if add_mean:
             enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
@@ -996,7 +997,7 @@ class Img:
             # downward
             W = np.array([[1, 1, 1], [1, -8, 1], [1, 1, 1]])
 
-        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode, clip=not add_mean)
         if add_mean:
             enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
@@ -1017,7 +1018,7 @@ class Img:
                 W = np.array([[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]])
             case "left_diagonal":
                 W = np.array([[-1, -1, 2], [-1, 2, -1], [2, -1, -1]])
-        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode, clip=not add_mean)
         if add_mean:
             enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
@@ -1033,7 +1034,7 @@ class Img:
                 W = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]])
             case "vertical":
                 W = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])
-        enhanced_img = self.linear_convolution_with_window(W, mode=mode)
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode, clip=not add_mean)
         if add_mean:
             enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
@@ -1048,7 +1049,7 @@ class Img:
                 W = np.array([[-1, -1, -1], [0, 0, 0], [1, 1, 1]])
             case "vertical":
                 W = np.array([[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]])
-        enhanced_img.img = self.linear_convolution_with_window(W, mode=mode)
+        enhanced_img = self.linear_convolution_with_window(W, mode=mode, clip=not add_mean)
         if add_mean:
             enhanced_img.img = np.clip(np.round(enhanced_img.img + self.mean()), 0, 255)
         return enhanced_img
@@ -1198,7 +1199,10 @@ class Img:
         else:
             dtype = np.float64
         img = np.stack((c1.img, c2.img, c3.img), axis=2)
-        return Img(img=img, mode=f"{c1.mode}{c2.mode}{c3.mode}", dtype=dtype)
+        mode = f"{c1.mode}{c2.mode}{c3.mode}"
+        if mode == "FRFGFB":
+            mode = "FFT"
+        return Img(img=img, mode=mode, dtype=dtype)
 
 
     def spatial2fft(self):
