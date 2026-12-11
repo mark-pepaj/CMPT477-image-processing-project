@@ -90,6 +90,34 @@ def checkbox_loop():
     return confirmed, vals
 
 
+def channel_selection(mode="checkbox"):
+    if mode == "checkbox":
+        return [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
+                sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
+                sg.Checkbox("R", key="-R-",   default=True, disabled=True),
+                sg.Checkbox("G", key="-G-",   default=True, disabled=True),
+                sg.Checkbox("B", key="-B-",   default=True, disabled=True)]
+    #else:
+
+
+def generation_options():
+    return [[sg.Text("Channel(s):")],
+            [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True, key="-L-"),
+             sg.Radio("RGB",        group_id="CHANNEL_GROUP",               key="-RGB-")],
+            [sg.Text("Height"),             sg.Input(default_text=512,      key="-HEIGHT-",     size=(5, 1))],
+            [sg.Text("Width"),              sg.Input(default_text=512,      key="-WIDTH-",      size=(5, 1))],
+            [sg.Text("Background Pixels"),  sg.Input(default_text=127,      key="-BACKGROUND-", size=(5, 1))]]
+
+
+def domain_selection(push=False):
+    if push:
+        return [[sg.Text("Mode:")],
+                [sg.Push(), sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-FREQ-"),
+                 sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-SPAT-"), sg.Push()]]
+    return [[sg.Text("Mode:")],
+            [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-FREQ-"),
+             sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-SPAT-")]]
+
 
 class Tile:
     def __init__(self, img_path=None, img:"Img"=None, x=30, y=10, name=None):
@@ -311,16 +339,24 @@ while True:
         case sg.WIN_CLOSED | "Exit":
             break
 
-        case "RGB to L":
+        case "RGB to L" | "RGB to YUV" | "RGB to HSI":
             if not selected:
                 popup_error("Please select an image", keep_on_top=True)
             else:
                 if selected.img.mode != "RGB":
-                    popup_error("Image must be RGB", keep_on_top=True)
+                    popup_error("Image mode must be RGB", keep_on_top=True)
                 else:
-                    luma_img = selected.img.rgb2luma()
+                    if event == "RGB to L":
+                        transformed_img = selected.img.rgb2luma()
+                        suffix = "L"
+                    elif event == "RGB to YUV":
+                        transformed_img = selected.img.rgb2yuv()
+                        suffix = "YUV"
+                    else:
+                        transformed_img = selected.img.rgb2hsi()
+                        suffix = "HSI"
                     stem = Path(selected.filename).stem
-                    tiles.append(Tile(img=luma_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_L"))
+                    tiles.append(Tile(img=yuv_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
                     selected = select(None, tiles)
 
         case "L to RGB":
@@ -338,18 +374,6 @@ while True:
                 else:
                     popup_error("Image mode must be L", keep_on_top=True)
 
-        case "RGB to YUV":
-            if not selected:
-                popup_error("Please select an image", keep_on_top=True)
-            else:
-                if selected.img.mode != "RGB":
-                    popup_error("Image mode must be RGB", keep_on_top=True)
-                else:
-                    yuv_img = selected.img.rgb2yuv()
-                    stem = Path(selected.filename).stem
-                    tiles.append(Tile(img=yuv_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_YUV"))
-                    selected = select(None, tiles)
-
         case "YUV to RGB":
             if not selected:
                 popup_error("Please select an image", keep_on_top=True)
@@ -362,18 +386,6 @@ while True:
                     tiles.append(Tile(img=rgb_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_RGB"))
                     selected = select(None, tiles)
         
-        case "RGB to HSI":
-            if not selected:
-                popup_error("Please select an image", keep_on_top=True)
-            else:
-                if selected.img.mode != "RGB":
-                    popup_error("Image mode must be RGB", keep_on_top=True)
-                else:
-                    hsi_img = selected.img.rgb2hsi()
-                    stem = Path(selected.filename).stem
-                    tiles.append(Tile(img=hsi_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_HSI"))
-                    selected = select(None, tiles)
-
         case "HSI to RGB":
             if not selected:
                 popup_error("Please select an image", keep_on_top=True)
@@ -951,14 +963,8 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-", default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-", default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-", default=True, disabled=True)],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-")],
+                        channel_selection(),
+                        domain_options(),
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         [sg.Push(), sg.Button("Load kernel from file"), sg.Button("Enter kernel"), sg.Push()],
                         button_row("Ok", "Cancel"),
@@ -1033,14 +1039,8 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-", default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-", default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-", default=True, disabled=True)],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-")],
+                        channel_selection(),
+                        domain_options(),
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
@@ -1074,16 +1074,10 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",   group_id="CHANNEL_GROUP", default=True, key="-L-",   enable_events=True),
-                         sg.Radio("RGB", group_id="CHANNEL_GROUP",               key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-", default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-", default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-", default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Push(), sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1)),
                          sg.Text("Sigma:"),        sg.Input(default_text=1, key="-SIGMA-", size=(4, 1)), sg.Push()],
-                        [sg.Text("Mode:")],
-                        [sg.Push(), sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-"), sg.Push()],
+                        domain_options(push=True),
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Smart Mean Parameters", layout, keep_on_top=True, modal=True)
@@ -1121,11 +1115,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",   group_id="CHANNEL_GROUP", default=True,                   key="-L-",   enable_events=True),
-                         sg.Radio("RGB", group_id="CHANNEL_GROUP",                                 key="-RGB-", enable_events=True, disabled=not is_rgb), 
-                         sg.Checkbox("R", key="-R-", default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-", default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-", default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
@@ -1158,11 +1148,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                     [sg.Text("Channel(s):")],
-                    [sg.Radio("L",   group_id="CHANNEL_GROUP", default=True, key="-L-",   enable_events=True),
-                     sg.Radio("RGB", group_id="CHANNEL_GROUP",               key="-RGB-", enable_events=True, disabled=not is_rgb),
-                     sg.Checkbox("R",                                        key="-R-",   default=True, disabled=True),
-                     sg.Checkbox("G",                                        key="-G-",   default=True, disabled=True),
-                     sg.Checkbox("B",                                        key="-B-",   default=True, disabled=True)],
+                    channel_selection(),
                     [sg.Text("Filter:")],
                     [sg.Push(), sg.Radio("Rank Order ER",  group_id="FILTER_MODE",        default=True, key="-RANK_ORDER_ER-", enable_events=True),
                      sg.Radio("Median",                    group_id="FILTER_MODE",                      key="-MEDIAN-",        enable_events=True), sg.Push()],
@@ -1231,11 +1217,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,          key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                          key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         [sg.Text("Adaptive EV:"),
                          sg.Radio("True",         group_id="ADAPTIVE_EV", default=True, key="-ADAPTIVE-"),
@@ -1283,11 +1265,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True,            key="-L-",    enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                          key="-RGB-",  enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         [sg.Text("ER:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))],
                         button_row("Ok", "Cancel"),
@@ -1332,11 +1310,7 @@ while True:
 
                 layout = [
                     [sg.Text("Channel(s):")],
-                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                     sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                     sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                     sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                    channel_selection(),
                     [sg.Radio("Gaussian", group_id="BLUR_GROUP", default=True, key="-GAUSS-",   enable_events=True),
                      sg.Radio("Motion",   group_id="BLUR_GROUP",               key="-MOTION-",  enable_events=True),
                      sg.Radio("Defocus",  group_id="BLUR_GROUP",               key="-DEFOCUS-", enable_events=True)],
@@ -1405,11 +1379,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True, key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",               key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Cutoff Frequency:"),       sg.Input(default_text=30,               key="-D0-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
@@ -1448,11 +1418,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Sigma:"), sg.Input(default_text=0.1, key="-STDFACTOR-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
@@ -1489,11 +1455,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
@@ -1530,11 +1492,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Text("n1:"), sg.Input(default_text=0, key="-N1-", size=(4, 1)),
                          sg.Text("n2"), sg.Input(default_text=255, key="-N2-", size=(4, 1))],
@@ -1575,11 +1533,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Text("Min:"), sg.Input(default_text=0, key="-MIN-", size=(4, 1)),
                          sg.Text("Max"), sg.Input(default_text=255, key="-MAX-", size=(4, 1))],
@@ -1620,11 +1574,7 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Sigma:"), sg.Input(default_text=0.1, key="-SIGMA-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
                         ]
@@ -1662,11 +1612,7 @@ while True:
                 values = [round(i * np.pi / 8, 4) for i in range(8)]
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True, key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",               key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Amplitude:"), sg.Input(default_text=50,               key="-AMPLITUDE-", size=(5, 1))],
                         [sg.Text("Phase"),      sg.Spin(values, initial_value=np.pi/8,  key="-PHASE-", readonly=True, size=(10, 1))],
                         [sg.Text("Fx:"),        sg.Input(default_text=10,               key="-FX-",        size=(5, 1))],
@@ -1711,15 +1657,9 @@ while True:
                 values = [round(i * 0.05, 2) for i in range(1, 101)]
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(), 
                         [sg.Text("Sigma"), sg.Spin(values, initial_value=1.0, key="-SIGMA-", readonly=True, size=(4, 1))],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-FREQ-"),
-                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-SPAT-")],
+                        domain_options(),
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Gaussian Blur Parameters", layout, keep_on_top=True, modal=True)
@@ -1752,16 +1692,10 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,     key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                     key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Length:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-LENGTH-", readonly=True, size=(4, 1))],
                         [sg.Text("Angle:"), sg.Spin(list(range(0, 360, 5)), initial_value=90, key="-ANGLE-",  readonly=True, size=(4, 1))],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True, key="-FREQ-"),
-                         sg.Radio("Spatial",   group_id="MODE_GROUP",               key="-SPAT-")],
+                        domain_options(),
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Motion Blur Parameters", layout, keep_on_top=True, modal=True)
@@ -1794,15 +1728,9 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,     key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                     key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Radius:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-RADIUS-", readonly=True, size=(4, 1))],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP", default=True,           key="-FREQ-"),
-                         sg.Radio("Spatial",   group_id="MODE_GROUP",                         key="-SPAT-")],
+                        domain_options(),
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Defocus Blur Parameters", layout, keep_on_top=True, modal=True)
@@ -1835,18 +1763,14 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",   group_id="CHANNEL_GROUP",   default=True, key="-L-",   enable_events=True),
-                         sg.Radio("RGB", group_id="CHANNEL_GROUP",                 key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("K"),    sg.Input(default_text=1.0, key="-K-", size=(4, 1))],
-                        [sg.Text("Mode:")],
-                        [sg.Push(), sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-"), sg.Push()],
+                        domain_options(push=True),
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Unsharp Mask Parameters", layout, keep_on_top=True, modal=True)
+                confirmed, vals = checkbox_loop()
+
                 if confirmed:
                     mode = "frequency" if vals["-FREQ-"] else "spatial"
                     try:
@@ -1878,17 +1802,11 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-UP-"),
                          sg.Radio("Downward",  group_id="DIRECTION_GROUP",                      key="-DOWN-")],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency", group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",   group_id="MODE_GROUP",                           key="-SPAT-")],
+                        domain_options(),
                         [sg.Text("Add Mean:")],
                         [sg.Radio("True",      group_id="ADD_MEAN_GROUP",                       key="-ADD_MEAN-"),
                          sg.Radio("False",     group_id="ADD_MEAN_GROUP",  default="False",     key="-NOT_ADD_MEAN-")],
@@ -1925,23 +1843,19 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Upward",     group_id="DIRECTION_GROUP", default="Upward",    key="-UP-"),
                          sg.Radio("Downward",   group_id="DIRECTION_GROUP",                      key="-DOWN-")],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-")],
+                        domain_options(),
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD_MEAN-"),
                          sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-NOT_ADD_MEAN-")],
                         button_row("Ok", "Cancel"),
                         ]
                 win = sg.Window("Laplace 2 Parameters", layout, keep_on_top=True, modal=True)
+                confirmed, vals = checkbox_loop()
+
                 if confirmed:
                     direction = "upward" if vals["-UP-"] else "downward"
                     add_mean = True if vals["-ADD_MEAN-"] else False
@@ -1970,19 +1884,13 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",              group_id="CHANNEL_GROUP",   default=True, key="-L-",   enable_events=True),
-                         sg.Radio("RGB",            group_id="CHANNEL_GROUP",                 key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal",     group_id="DIRECTION_GROUP", default=True, key="-HORIZONTAL-"),
                          sg.Radio("Vertical",       group_id="DIRECTION_GROUP",               key="-VERTICAL-"),
                          sg.Radio("Left Diagonal",  group_id="DIRECTION_GROUP",               key="-LEFT-"),
                          sg.Radio("Right Diagonal", group_id="DIRECTION_GROUP",               key="-RIGHT-")],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",      group_id="MODE_GROUP",      default=True, key="-FREQ-"),
-                         sg.Radio("Spatial",        group_id="MODE_GROUP",                    key="-SPAT-")],
+                        domain_options(),
                         [sg.Text("Add Mean:")],     
                         [sg.Radio("True",           group_id="ADD_MEAN_GROUP",                key="-ADD_MEAN-"),
                          sg.Radio("False",          group_id="ADD_MEAN_GROUP",  default=True, key="-NOT_ADD_MEAN-")],
@@ -2027,17 +1935,11 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default=True,        key="-HORIZONTAL-"),
                          sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-VERTICAL-")],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default=True,        key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-")],
+                        domain_options(),
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD_MEAN-"),
                          sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default=True,        key="-NOT_ADD_MEAN-")],
@@ -2074,17 +1976,11 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
                         [sg.Text("Channel(s):")],
-                        [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                         sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
-                         sg.Checkbox("R", key="-R-",   default=True, disabled=True),
-                         sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                         sg.Checkbox("B", key="-B-",   default=True, disabled=True)],
+                        channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-HORIZONTAL-"),
                          sg.Radio("Vertical",   group_id="DIRECTION_GROUP",                      key="-VERTICAL-")],
-                        [sg.Text("Mode:")],
-                        [sg.Radio("Frequency",  group_id="MODE_GROUP",      default="Frequency", key="-FREQ-"),
-                         sg.Radio("Spatial",    group_id="MODE_GROUP",                           key="-SPAT-")],
+                        domain_options(),
                         [sg.Text("Add Mean:")], 
                         [sg.Radio("True",       group_id="ADD_MEAN_GROUP",                       key="-ADD_MEAN-"),
                          sg.Radio("False",      group_id="ADD_MEAN_GROUP",  default="False",     key="-NOT_ADD_MEAN-")],
@@ -2114,7 +2010,7 @@ while True:
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_prewitt_{direction}"))
                     selected = select(None, tiles)
 
-        case "Add Two Images":
+        case "Add Two Images" | "Subtract Two Images" | "Multiply Two Images" | "Divide Two Images":
             if len(tiles) < 2:
                 popup_error("Two images needed", keep_on_top=True)
             else:
@@ -2160,12 +2056,27 @@ while True:
                             if vals["-L-"] and is_rgb:
                                 img1 = selected.img.rgb2luma()
                                 img2 = selected2.img.rgb2luma()
-                                new_img = Img(img=(img1.img + img2.img - img1.mean()), mode=img1.mode)
+                                mean = selected.img.rgb2luma().mean()
                             else:
-                                new_img = Img(img=(selected.img.img + selected2.img.img - selected.img.mean()), mode=selected.img.mode)
+                                img1 = selected.img
+                                img2 = selected2.img
+                                mean = selected.img.mean()
+                             
+                            if event == "Add Two Images":
+                                result_img = img1.img + img2.img - mean
+                                suffix = "sum"
+                            elif event == "Subtract Two Images":
+                                result_img = img1.img - img2.img + mean
+                                suffix = "different"
+                            elif event == "Multiply Two Images":
+                                result_img = img1.img * img2.img
+                                suffix = "product"
+                            else:
+                                result_img = img1.img / (img2.img + 1e-12)
+                                suffix = "quotient"
 
                             stem = Path(selected.filename).stem
-                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_added"))
+                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
 
                     for t in (selected, selected2):
                         if t is not None:
@@ -2175,193 +2086,10 @@ while True:
                     mouse_held = False
                     selected = select(None, tiles)
     
-        case "Subtract Two Images":
-            if len(tiles) < 2:
-                popup_error("Two images needed", keep_on_top=True)
-            else:
-                if not selected:
-                    popup_error("Please select an image", keep_on_top=True)
-                else:
-                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
-                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
-                     
-                    selected2 = None
-                    
-                    while True:
-                        cmp_event, cmp_values = window.read()
-                        if cmp_event == sg.WIN_CLOSED:
-                            break
-                        if cmp_event == "-GRAPH-" and selected2 is None:
-                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
-                            if not figure:
-                                break
-                            for t in tiles:
-                                if figure[-1] in t.figures():
-                                    selected2 = t
-                                    break
-                            if selected2 is None:
-                                break
-                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
-                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
-                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
-                            break
-                    if selected2 is not None:
-                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
-                        layout = [
-                                [sg.Text("Channel(s):")],
-                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
-                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
-                                button_row("Ok", "Cancel"),
-                                ]
-                        win = sg.Window("Subtract Two Images", layout, keep_on_top=True, modal=True)
-                        event, vals = win.read()
-                        win.close()
-
-                        if event == "Ok":
-                            if vals["-L-"] and is_rgb:
-                                new_img = Img(img=(selected.img.rgb2luma().img - selected2.img.rgb2luma().img + selected.img.rgb2luma().mean()), mode=selected.img.rgb2luma().mode)
-                            else:
-                                new_img = Img(img=(selected.img.img - selected2.img.img + selected.img.mean()), mode=selected.img.mode)
-
-                            stem = Path(selected.filename).stem
-                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_subtracted"))
-
-                    for t in (selected, selected2):
-                        if t is not None:
-                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
-                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
-                    dragging = False
-                    mouse_held = False
-                    selected = select(None, tiles)                        
-
-        case "Multiply Two Images":
-            if len(tiles) < 2:
-                popup_error("Two images needed", keep_on_top=True)
-            else:
-                if not selected:
-                    popup_error("Please select an image", keep_on_top=True)
-                else:
-                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
-                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
-                     
-                    selected2 = None
-                    
-                    while True:
-                        cmp_event, cmp_values = window.read()
-                        if cmp_event == sg.WIN_CLOSED:
-                            break
-                        if cmp_event == "-GRAPH-" and selected2 is None:
-                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
-                            if not figure:
-                                break
-                            for t in tiles:
-                                if figure[-1] in t.figures():
-                                    selected2 = t
-                                    break
-                            if selected2 is None:
-                                break
-                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
-                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
-                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
-                            break
-                    if selected2 is not None:
-                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
-                        layout = [
-                                [sg.Text("Channel(s):")],
-                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
-                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
-                                button_row("Ok", "Cancel"),
-                                ]
-                        win = sg.Window("Multiply Two Images", layout, keep_on_top=True, modal=True)
-                        event, vals = win.read()
-                        win.close()
-
-                        if event == "Ok":
-                            if vals["-L-"] and is_rgb:
-                                new_img = Img(img=selected.img.rgb2luma().img * selected2.img.rgb2luma().img, mode=selected.img.rgb2luma().mode)
-                            else:
-                                new_img = Img(img=selected.img.img * selected2.img.img, mode=selected.img.mode)
-
-                            stem = Path(selected.filename).stem
-                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_multiplied"))
-
-                    for t in (selected, selected2):
-                        if t is not None:
-                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
-                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
-                    dragging = False
-                    mouse_held = False
-                    selected = select(None, tiles)
-
-        case "Divide Two Images":
-            if len(tiles) < 2:
-                popup_error("Two images needed", keep_on_top=True)
-            else:
-                if not selected:
-                    popup_error("Please select an image", keep_on_top=True)
-                else:
-                    graph.TKCanvas.itemconfig(selected.bar,    fill="lightblue", outline="gray")
-                    graph.TKCanvas.itemconfig(selected.square, fill="lightblue", outline="gray")
-                     
-                    selected2 = None
-                    
-                    while True:
-                        cmp_event, cmp_values = window.read()
-                        if cmp_event == sg.WIN_CLOSED:
-                            break
-                        if cmp_event == "-GRAPH-" and selected2 is None:
-                            figure = graph.get_figures_at_location(cmp_values["-GRAPH-"])
-                            if not figure:
-                                break
-                            for t in tiles:
-                                if figure[-1] in t.figures():
-                                    selected2 = t
-                                    break
-                            if selected2 is None:
-                                break
-                            graph.TKCanvas.itemconfig(selected2.bar,    fill="lightblue", outline="gray")
-                            graph.TKCanvas.itemconfig(selected2.square, fill="lightblue", outline="gray")
-                        elif cmp_event == "-GRAPH-+UP" and selected2 is not None:
-                            break
-                    if selected2 is not None:
-                        is_rgb = selected.img.mode == "RGB" and selected2.img.mode == "RGB"
-                        layout = [
-                                [sg.Text("Channel(s):")],
-                                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
-                                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", disabled=not is_rgb)],
-                                button_row("Ok", "Cancel"),
-                                ]
-                        win = sg.Window("Divide Two Images", layout, keep_on_top=True, modal=True)
-                        event, vals = win.read()
-                        win.close()
-
-                        if event == "Ok":
-                            if vals["-L-"] and is_rgb:
-                                new_img = Img(img=selected.img.rgb2luma().img / (selected2.img.rgb2luma().img + 1e-12), mode=selected.img.rgb2luma().mode)
-                            else:
-                                new_img = Img(img=selected.img.img / (selected2.img.img + 1e-12), mode=selected.img.mode)
-
-                            stem = Path(selected.filename).stem
-                            tiles.append(Tile(img=new_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_divided"))
-
-                    for t in (selected, selected2):
-                        if t is not None:
-                            graph.TKCanvas.itemconfig(t.bar,    fill="lightgray", outline="gray")
-                            graph.TKCanvas.itemconfig(t.square, fill="lightgray", outline="gray")
-                    dragging = False
-                    mouse_held = False
-                    selected = select(None, tiles)
-
-
 
         case "Gaussian::generation":
             layout = [
-                    [sg.Text("Channel(s):")],
-                    [sg.Radio("L",                  group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
-                     sg.Radio("RGB",                group_id="CHANNEL_GROUP",                        key="-RGB-")],
-                    [sg.Text("Height"),             sg.Input(default_text=512, key="-HEIGHT-",     size=(5, 1))],
-                    [sg.Text("Width"),              sg.Input(default_text=512, key="-WIDTH-",      size=(5, 1))],
-                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,   key="-BACKGROUND-", size=(5, 1))],
+                    generation_options(),
                     [sg.Text("Mean"),               sg.Input(default_text=127, key="-MEAN-",       size=(5, 1))],
                     [sg.Text("Standard Deviation"), sg.Input(default_text=90,  key="-STD-",        size=(5, 1))],
                     [sg.Text("Sigma"),              sg.Input(default_text=0.1, key="-STDFACTOR-",  size=(5, 1))],
@@ -2391,12 +2119,7 @@ while True:
         case "Periodic::generation": 
             values = [round(i * np.pi / 8, 4) for i in range(8)]
             layout = [
-                    [sg.Text("Channel(s):")],
-                    [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True, key="-L-"),
-                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",               key="-RGB-")],
-                    [sg.Text("Height"),             sg.Input(default_text=512,      key="-HEIGHT-",     size=(5, 1))],
-                    [sg.Text("Width"),              sg.Input(default_text=512,      key="-WIDTH-",      size=(5, 1))],
-                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,        key="-BACKGROUND-", size=(5, 1))],
+                    generation_options(),
                     [sg.Text("Amplitude:"), sg.Input(default_text=50,               key="-AMPLITUDE-",  size=(5, 1))],
                     [sg.Text("Phase"),      sg.Spin(values, initial_value=np.pi/8,  key="-PHASE-", readonly=True, size=(10, 1))],
                     [sg.Text("Fx:"),        sg.Input(default_text=10,               key="-FX-",         size=(5, 1))],
@@ -2428,12 +2151,7 @@ while True:
 
         case "Salt and Pepper::generation":
             layout = [
-                    [sg.Text("Channel(s):")],
-                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-"),
-                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-")],
-                    [sg.Text("Height"),             sg.Input(default_text=512,        key="-HEIGHT-",     size=(5, 1))],
-                    [sg.Text("Width"),              sg.Input(default_text=512,        key="-WIDTH-",      size=(5, 1))],
-                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,          key="-BACKGROUND-", size=(5, 1))],
+                    generation_options(),
                     [sg.Text("P:"), sg.Input(default_text=0.01,                       key="-PROB-",       size=(4, 1))],
                     button_row("Ok", "Cancel"),
                     ]
@@ -2458,12 +2176,7 @@ while True:
 
         case "Bipolar::generation":
             layout = [
-                    [sg.Text("Channel(s):")],
-                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-"),
-                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-")],
-                    [sg.Text("Height"),             sg.Input(default_text=512,      key="-HEIGHT-",     size=(5, 1))],
-                    [sg.Text("Width"),              sg.Input(default_text=512,      key="-WIDTH-",      size=(5, 1))],
-                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,        key="-BACKGROUND-", size=(5, 1))],
+                    generation_options(),
                     [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                     [sg.Text("n1:"), sg.Input(default_text=0, key="-N1-", size=(4, 1)),
                      sg.Text("n2"), sg.Input(default_text=255, key="-N2-", size=(4, 1))],
@@ -2492,12 +2205,7 @@ while True:
 
         case "Random::generation":
             layout = [
-                    [sg.Text("Channel(s):")],
-                    [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True, key="-L-"),
-                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-")],
-                    [sg.Text("Height"),             sg.Input(default_text=512,        key="-HEIGHT-",     size=(5, 1))],
-                    [sg.Text("Width"),              sg.Input(default_text=512,        key="-WIDTH-",      size=(5, 1))],
-                    [sg.Text("Background Pixels"),  sg.Input(default_text=0,          key="-BACKGROUND-", size=(5, 1))],
+                    generation_options(),
                     [sg.Text("P:"),                 sg.Input(default_text=0.01,       key="-PROB-",       size=(4, 1))],
                     [sg.Text("Min:"),               sg.Input(default_text=0,          key="-MIN-",        size=(4, 1)),
                      sg.Text("Max"),                sg.Input(default_text=255,        key="-MAX-",        size=(4, 1))],
@@ -2526,12 +2234,7 @@ while True:
 
         case "Speckle::generation":
             layout = [
-                    [sg.Text("Channel(s):")],
-                    [sg.Radio("L",          group_id="CHANNEL_GROUP", default=True,   key="-L-"),
-                     sg.Radio("RGB",        group_id="CHANNEL_GROUP",                 key="-RGB-")],
-                    [sg.Text("Height"),             sg.Input(default_text=512,        key="-HEIGHT-",     size=(5, 1))],
-                    [sg.Text("Width"),              sg.Input(default_text=512,        key="-WIDTH-",      size=(5, 1))],
-                    [sg.Text("Background Pixels"),  sg.Input(default_text=127,        key="-BACKGROUND-", size=(5, 1))],
+                    generation_options(),
                     [sg.Text("Sigma:"),             sg.Input(default_text=0.1,        key="-SIGMA-",      size=(5, 1))],
                     button_row("Ok", "Cancel"),
                     ]
@@ -2567,22 +2270,15 @@ while True:
 #            else:
         
 
-        case "Horizontal Flip":
+        case "Horizontal Flip" | "Vertical Flip":
             if not selected:
                 popup_error("Please select an image", keep_on_top=True)
             else:
-                flipped_img = selected.img.flip(axis="y")
-                tiles.append(Tile(img=flipped_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"horizontal_flip"))
+                axis = "y" if event == "Horizontal Flip" else "x"
+                suffix = "horizontal_flip" if event == "Horizontal Flip" else "vertical_flip"
+                flipped_img = selected.img.flip(axis=axis)
+                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
                 selected = select(None, tiles)
-
-        case "Vertical Flip":
-            if not selected:
-                popup_error("Please select an image", keep_on_top=True)
-            else:
-                flipped_img = selected.img.flip(axis="x")
-                tiles.append(Tile(img=flipped_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"vertical_flip"))
-                selected = select(None, tiles)
-
 
         case "Clear All":
             if len(tiles) > 0:
