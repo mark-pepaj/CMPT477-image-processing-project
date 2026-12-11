@@ -1228,3 +1228,19 @@ class Img:
         filtered_img = Img(img=np.clip(np.round(filtered_img), 0, 255), mode=self.mode)
         filtered_img.uv = None if self.uv is None else self.uv.copy()
         return filtered_img
+    
+
+#    def rotate(self, angle=90, mode="clockwise"):
+#        assert mode in ("clockwise, counterclockwise"), f"rotate() expected either clockwise or counterclockwise for mode, got {mode}"
+#        assert angle % 90 == 0, "rotate() can only rotate in multiples of 90 degrees"
+#
+#        return Img(img=rotated_img, mode=self.mode, dtype=self.dtype)
+
+
+    def horizontal_flip(self):
+        flipped_img = Img(img=self.img[::-1, :, :], mode=self.mode, dtype=self.dtype)
+        return flipped_img
+
+    def vertical_flip(self):
+        flipped_img = Img(img=self.img[:, ::-1, :], mode=self.mode, dtype=self.dtype)
+        return flipped_img

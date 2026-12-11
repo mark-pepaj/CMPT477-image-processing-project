@@ -164,6 +164,8 @@ menu = [
         ['Apply Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
         ['Generation', ['Additive Noise', ['Gaussian::generation', 'Periodic::generation'], 'Impulse Noise', ['Salt and Pepper::generation', 'Bipolar::generation', 'Random::generation'], 'Multiplicative Noise', ['Speckle::generation']]],
         ['Operations', ['Add Two Images', 'Subtract Two Images', 'Multiply Two Images', 'Divide Two Images']],
+        ['Orientation', ['Rotate 90° Clockwise', 'Rotate 90° Counterclockwise', 'Horizontal Flip', 'Vertical Flip']], 
+        ['Windows', ['Clear All']],
         ]
 
 
@@ -2905,4 +2907,29 @@ while True:
                 noise = Img.generate_noise(std_factor=sigma, height=height, width=width, background=background, mode=channel, noise="speckle")
                 tiles.append(Tile(img=noise, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"speckle_noise"))
                 selected = select(None, tiles)
+
+
+        case "Rotate 90° Clockwise":
+            if not selected:
+                popup_error("Please select an image", keep_on_top=True)
+            else:
+                R = np.array([
+                    [np.cos(theta)]
+                    []
+                    ])
+
+        case "Rotate 90° Counterclockwise":
+            if not selected:
+                popup_error("Please select an image", keep_on_top=True)
+            else:
+
+
+        case "Clear All":
+            if len(tiles) > 0:
+                for t in tiles:
+                    selected = t
+                    t.delete_figures()
+                tiles = []
+                selected = None
+
 window.close()
