@@ -2260,9 +2260,11 @@ while True:
                 popup_error("Please select an image", keep_on_top=True)
             else:
                 axis = "y" if event == "Horizontal Flip" else "x"
-                suffix = "horizontal_flip" if event == "Horizontal Flip" else "vertical_flip"
                 flipped_img = selected.img.flip(axis=axis)
-                tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
+                suffix = "horizontal_flip" if event == "Horizontal Flip" else "vertical_flip"
+
+                stem = Path(selected.filename).stem
+                tiles.append(Tile(img=flipped_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
                 selected = select(None, tiles)
 
         case "Clear All":
