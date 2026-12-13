@@ -213,7 +213,7 @@ background_color = "#FFFFFF"
 menu = [
         ['File', ['Import', 'Save', 'Exit']],
         ['Statistics', ['Show Stats', 'Show Histogram', 'Compare Two Images', 'Show BSNR', 'Show ISNR', 'Show Magnitude Spectrum (2D)', 'Show Magnitude Spectrum (3D)']],
-        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener', 'Ideal Mask']],
+        ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener']],
         ['Split/Combine', ['Split', 'Combine']],
         ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'Spatial to FFT', 'FFT to Spatial']],
         ['Pad', ['Zero Pad', 'Mirror']],
@@ -1356,42 +1356,6 @@ while True:
                     stem = Path(selected.filename).stem
                     tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_wiener"))
                     selected = select(None, tiles)
-        case "Ideal Mask":
-            if not selected:
-                popup_error("Please select an image", keep_on_top=True)
-            else:
-                is_rgb = selected.img.mode == "RGB"
-                layout = [
-                        channel_selection(),
-                        [sg.Text("Cutoff Frequency:"),       sg.Input(default_text=30,               key="-D0-", size=(4, 1))],
-                        button_row("Ok", "Cancel"),
-                        ]
-                win = sg.Window("Ideal Filter Parameters", layout, keep_on_top=True, modal=True)
-                confirmed, vals = checkbox_loop()
-
-                if confirmed:
-                    try:
-                        D_0 =  int(vals["-D0-"].strip())
-                    except ValueError:
-                        popup_error("Please enter a valid number")
-                        continue
-
-                    if vals["-L-"]:
-                        if is_rgb:
-                            filtered_img = selected.img.rgb2luma().ideal_filter(D_0=D_0).luma2rgb()
-                        else:
-                            filtered_img = selected.img.ideal_filter(D_0=D_0)
-                    else:
-                        channels = list(selected.img.split_channels())
-                        for i, k in enumerate(("-R-", "-G-", "-B-")):
-                            if vals[k]:
-                                channels[i] = channels[i].ideal_filter(D_0=D_0)
-                        filtered_img = Img.combine_channels(c1=channels[0], c2=channels[1], c3=channels[2])
-
-                    stem = Path(selected.filename).stem
-                    tiles.append(Tile(img=filtered_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_ideal_filter"))
-                    selected = select(None, tiles)
-
 
 
         case "Gaussian::noise":
