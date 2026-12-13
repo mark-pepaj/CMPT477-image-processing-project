@@ -646,13 +646,14 @@ class Img:
     def rank_order_EV(self, window_size=3, EV=25, EV_scaler=1, adaptive_EV=True, iterations=1):
         # make a copy of the noisy image
         filtered_img = self.img.copy()
-        # pad the image
-        img = self.pad(pad_width=(window_size//2), mode="mirror", return_object=False)
 
         # index of the center pixel in the flattened (unsorted) window
         center_index = (window_size**2) // 2
 
         for _ in range(iterations):
+            # pad the current result so each iteration works on the previous one
+            img = Img(img=filtered_img, mode=self.mode).pad(pad_width=(window_size//2), mode="mirror", return_object=False)
+
             for k in range(self.channels):
                 for i in range(self.height):
                     for j in range(self.width):
