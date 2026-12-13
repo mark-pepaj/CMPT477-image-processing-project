@@ -738,123 +738,117 @@ while True:
             if len(tiles) < 2:
                 popup_error("Two Images Needed to Compare", keep_on_top=True)
             else:
-                if not selected:
-                    popup_error("Please select an image", keep_on_top=True)
-                else:
-                    is_rgb = selected.img.mode == "RGB"
-                    names = [t.filename for t in tiles]
-                    by_name = {t.filename: t for t in tiles}
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
 
+                layout = [
+                        [sg.Text("Blurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-BLURRED-",   readonly=True, size=(30, 1))],
+                        [sg.Text("Deblurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Push(), channel_selection(mode="radio", rgb=False), sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+
+                confirmed = True if event == "Ok" else False
+
+                if confirmed:
+                    chosen = [by_name.get(vals[k]) for k in ("-BLURRED-", "-DEBLURRED-")]
+                    if None in chosen:
+                        popup_error("Please Select 2 Images", keep_on_top=True)
+                    else:
+                        blurry, deblurred = (t.img for t in chosen)
+                        all_rgb = all(im.mode == "RGB" for im in (blurry, deblurred))
+                        
+                    if vals["-L-"]:
+                        if all_rgb:
+                            blurry_img=blurry.rgb2luma()
+                            deblurred_img=deblurred.rgb2luma()
+                    else:
+                        blurry_channels = list(blurry.split_channels())
+                        deblurred_channels = list(deblurred.split_channels())
+                        for i, k in enumerate(("-R-", "-G-", "-B-")):
+                            if vals[k]:
+                                blurry_img = blurry_channels[i]
+                                deblurred_img = deblurred_channels[i]
+
+                    bsnr = Img.BSNR(blurry_img=blurry_img, deblurred_img=deblurred_img)
                     layout = [
-                            [sg.Text("Blurred Image:", size=(15, 1)),
-                             sg.Combo(names, default_value=selected.filename if selected else None, key="-BLURRED-", readonly=True, size=(30, 1))],
-                            [sg.Text("Deblurred Image:", size=(15, 1)),
-                             sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
-                            [sg.Push(), channel_selection(mode="radio", rgb=False), sg.Push()],
-                            button_row("Ok", "Cancel"),
+                            [sg.Text(f"BSNR: {np.round(bsnr, 4)}")],
+                            button_row("Ok"),
                             ]
-                    win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
-                    event, vals = win.read()
+                    win = sg.Window("BSNR", layout, keep_on_top=True, modal=True)
+                    while True:
+                        event, vals = win.read()
+                        if event in (sg.WIN_CLOSED, "Ok"):
+                            break
                     win.close()
-
-                    confirmed = True if event == "Ok" else False
-
-                    if confirmed:
-                        chosen = [by_name.get(vals[k]) for k in ("-BLURRED-", "-DEBLURRED-")]
-                        if None in chosen:
-                            popup_error("Please Select 2 Images", keep_on_top=True)
-                        else:
-                            blurry, deblurred = (t.img for t in chosen)
-                            all_rgb = all(im.mode == "RGB" for im in (blurry, deblurred))
-                            
-                        if vals["-L-"]:
-                            if all_rgb:
-                                blurry_img=blurry.rgb2luma()
-                                deblurred_img=deblurred.rgb2luma()
-                        else:
-                            blurry_channels = list(blurry.split_channels())
-                            deblurred_channels = list(deblurred.split_channels())
-                            for i, k in enumerate(("-R-", "-G-", "-B-")):
-                                if vals[k]:
-                                    blurry_img = blurry_channels[i]
-                                    deblurred_img = deblurred_channels[i]
-
-                        bsnr = Img.BSNR(blurry_img=blurry_img, deblurred_img=deblurred_img)
-                        layout = [
-                                [sg.Text(f"BSNR: {np.round(bsnr, 4)}")],
-                                button_row("Ok"),
-                                ]
-                        win = sg.Window("BSNR", layout, keep_on_top=True, modal=True)
-                        while True:
-                            event, vals = win.read()
-                            if event in (sg.WIN_CLOSED, "Ok"):
-                                break
-                        win.close()
 
 
         case "Show ISNR":
             if len(tiles) < 3:
                 popup_error("Three Images Needed to Compare", keep_on_top=True)
             else:
-                if not selected:
-                    popup_error("Please select an image", keep_on_top=True)
-                else:
-                    is_rgb = selected.img.mode == "RGB"
-                    names = [t.filename for t in tiles]
-                    by_name = {t.filename: t for t in tiles}
+                is_rgb = selected.img.mode == "RGB"
+                names = [t.filename for t in tiles]
+                by_name = {t.filename: t for t in tiles}
 
-                    layout = [
-                            [sg.Text("Ideal Image:", size=(15, 1)),
-                             sg.Combo(names, default_value=selected.filename if selected else None, key="-IDEAL-", readonly=True, size=(30, 1))],
-                            [sg.Text("Blurred Image:", size=(15, 1)),
-                             sg.Combo(names, key="-BLURRED-", readonly=True, size=(30, 1))],
-                            [sg.Text("Deblurred Image:", size=(15, 1)),
-                             sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
-                            [sg.Push(),
-                             channel_selection(mode="radio", rgb=False),
-                             sg.Push()],
-                            button_row("Ok", "Cancel"),
-                            ]
-                    win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
-                    event, vals = win.read()
-                    win.close()
-                    
-                    if event == "Ok":
-                        chosen = [by_name.get(vals[k]) for k in ("-IDEAL-", "-BLURRED-", "-DEBLURRED-")]
-                        if None in chosen:
-                            popup_error("Please Select 3 Images", keep_on_top=True)
+                layout = [
+                        [sg.Text("Ideal Image:", size=(15, 1)),
+                         sg.Combo(names, key="-IDEAL-",     readonly=True, size=(30, 1))],
+                        [sg.Text("Blurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-BLURRED-",   readonly=True, size=(30, 1))],
+                        [sg.Text("Deblurred Image:", size=(15, 1)),
+                         sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
+                        [sg.Push(),
+                         channel_selection(mode="radio", rgb=False),
+                         sg.Push()],
+                        button_row("Ok", "Cancel"),
+                        ]
+                win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
+                event, vals = win.read()
+                win.close()
+                
+                if event == "Ok":
+                    chosen = [by_name.get(vals[k]) for k in ("-IDEAL-", "-BLURRED-", "-DEBLURRED-")]
+                    if None in chosen:
+                        popup_error("Please Select 3 Images", keep_on_top=True)
+                    else:
+                        ideal, blurry, deblurred = (t.img for t in chosen)
+                        all_rgb = all(im.mode == "RGB" for im in (ideal, blurry, deblurred))
+
+                       
+                        if vals["-L-"]:
+                            if all_rgb:
+                                original_img  = ideal.rgb2luma()
+                                blurry_img    = blurry.rgb2luma()
+                                deblurred_img = deblurred.rgb2luma()
                         else:
-                            ideal, blurry, deblurred = (t.img for t in chosen)
-                            all_rgb = all(im.mode == "RGB" for im in (ideal, blurry, deblurred))
+                            ideal_channels = ideal.split_channels()
+                            blurry_channels = list(blurry.split_channels())
+                            deblurred_channels = list(deblurred.split_channels())
+                            for i, k in enumerate(("-R-", "-G-", "-B-")):
+                                if vals[k]:
+                                    ideal_img     = ideal_channels[i]
+                                    blurry_img    = blurry_channels[i]
+                                    deblurred_img = deblurred_channels[i]
 
-                           
-                            if vals["-L-"]:
-                                if all_rgb:
-                                    original_img  = ideal.rgb2luma()
-                                    blurry_img    = blurry.rgb2luma()
-                                    deblurred_img = deblurred.rgb2luma()
-                            else:
-                                ideal_channels = ideal.split_channels()
-                                blurry_channels = list(blurry.split_channels())
-                                deblurred_channels = list(deblurred.split_channels())
-                                for i, k in enumerate(("-R-", "-G-", "-B-")):
-                                    if vals[k]:
-                                        ideal_img     = ideal_channels[i]
-                                        blurry_img    = blurry_channels[i]
-                                        deblurred_img = deblurred_channels[i]
+                        isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
 
-                            isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
-
-                            layout = [
-                                    [sg.Text(f"ISNR: {np.round(isnr, 4)}")],
-                                    button_row("Ok"),
-                                    ]
-                            win = sg.Window("ISNR", layout, keep_on_top=True, modal=True)
-                            while True:
-                                event, vals = win.read()
-                                if event in (sg.WIN_CLOSED, "Ok"):
-                                    break
-                        win.close()
+                        layout = [
+                                [sg.Text(f"ISNR: {np.round(isnr, 4)}")],
+                                button_row("Ok"),
+                                ]
+                        win = sg.Window("ISNR", layout, keep_on_top=True, modal=True)
+                        while True:
+                            event, vals = win.read()
+                            if event in (sg.WIN_CLOSED, "Ok"):
+                                break
+                    win.close()
 
 
         case "Show Magnitude Spectrum (2D)":
