@@ -944,7 +944,7 @@ class Img:
                 return self.uniform_optical_defocus_blur(radius=radius, mode=mode)
     
 
-    def wiener(self, sigma=1, alpha=1e-3, length=3, angle=90, radius=3, blur="gaussian"):
+    def wiener(self, sigma=1, alpha=1e-2, length=3, angle=90, radius=3, blur="gaussian"):
         assert blur in ("gaussian", "motion", "defocus"), "wiener() expects blur in ('gaussian', 'motion', 'defocus')"
         match blur:
             case "gaussian":

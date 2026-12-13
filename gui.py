@@ -90,23 +90,42 @@ def checkbox_loop():
     return confirmed, vals
 
 
-def channel_selection(mode="checkbox"):
-    if mode == "checkbox":
-        return [
-                [sg.Text("Channel(s):")],
-                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
-                sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
+def channel_selection(mode="checkbox", rgb=True, heading=True):
+    layout = []
+    if heading:
+        layout.append([sg.Text("Channel(s):")])
+
+    if mode == "checkbox" and rgb:
+        layout.append(
+                [sg.Radio("L",         group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
+                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
+                 sg.Checkbox("R", key="-R-",   default=True, disabled=True),
+                 sg.Checkbox("G", key="-G-",   default=True, disabled=True),
+                 sg.Checkbox("B", key="-B-",   default=True, disabled=True)])
+
+    elif mode == "checkbox" and not rgb:
+        layout.append(
+                [sg.Radio("L",         group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
                 sg.Checkbox("R", key="-R-",   default=True, disabled=True),
                 sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                sg.Checkbox("B", key="-B-",   default=True, disabled=True)]]
-    else:
-        return [
-                [sg.Text("Channel(s):")],
+                sg.Checkbox("B", key="-B-",   default=True, disabled=True)])
+
+    elif mode != "checkbox" and rgb:
+        layout.append(
                 [sg.Radio("L",   group_id="CHANNEL_GROUP", default="True", key="-L-"),
                  sg.Radio("RGB", group_id="CHANNEL_GROUP",                 key="-RGB-", disabled=not is_rgb),
                  sg.Radio("R",   group_id="CHANNEL_GROUP",                 key="-R-",  disabled=not is_rgb),
                  sg.Radio("G",   group_id="CHANNEL_GROUP",                 key="-G-",  disabled=not is_rgb),
-                 sg.Radio("B",   group_id="CHANNEL_GROUP",                 key="-B-",  disabled=not is_rgb)]]
+                 sg.Radio("B",   group_id="CHANNEL_GROUP",                 key="-B-",  disabled=not is_rgb)])
+
+    else:
+        layout.append(
+                [sg.Radio("L",   group_id="CHANNEL_GROUP", default="True", key="-L-"),
+                 sg.Radio("R",   group_id="CHANNEL_GROUP",                 key="-R-",  disabled=not is_rgb),
+                 sg.Radio("G",   group_id="CHANNEL_GROUP",                 key="-G-",  disabled=not is_rgb),
+                 sg.Radio("B",   group_id="CHANNEL_GROUP",                 key="-B-",  disabled=not is_rgb)])
+
+    return layout 
 
 
 def generation_options():
@@ -731,65 +750,46 @@ while True:
                              sg.Combo(names, default_value=selected.filename if selected else None, key="-BLURRED-", readonly=True, size=(30, 1))],
                             [sg.Text("Deblurred Image:", size=(15, 1)),
                              sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
-                            [sg.Push(), channel_selection(mode="radio"), sg.Push()],
+                            [sg.Push(), channel_selection(mode="radio", rgb=False), sg.Push()],
                             button_row("Ok", "Cancel"),
                             ]
                     win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
                     event, vals = win.read()
                     win.close()
-                    
-                    if event == "Ok":
+
+                    confirmed = True if event == "Ok" else False
+
+                    if confirmed:
                         chosen = [by_name.get(vals[k]) for k in ("-BLURRED-", "-DEBLURRED-")]
                         if None in chosen:
                             popup_error("Please Select 2 Images", keep_on_top=True)
                         else:
                             blurry, deblurred = (t.img for t in chosen)
                             all_rgb = all(im.mode == "RGB" for im in (blurry, deblurred))
-                           
-                            if vals["-L-"]:
-                                if all_rgb:
-                                    bsnr = Img.BSNR(blurry_img=blurry.rgb2luma(), deblurred_img=deblurred.rgb2luma())
-                                else:
-                                    bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-RGB-"]:
-                                bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-R-"]:
-                                blurry, _, _ = blurry.split_channels()
-                                deblurred, _, _ = deblurred.split_channels()
-                                bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-G-"]:
-                                _, blurry, _ = blurry.split_channels()
-                                _, deblurred, _ = deblurred.split_channels()
-                                bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-B-"]:
-                                _, _, blurry = blurry.split_channels()
-                                _, _, deblurred = deblurred.split_channels()
-                                bsnr = Img.BSNR(blurry_img=blurry, deblurred_img=deblurred)
-                            layout = [
-                                    [sg.Text(f"BSNR: {np.round(bsnr, 4)}")],
-                                    button_row("Ok"),
-                                    ]
-                            win = sg.Window("BSNR", layout, keep_on_top=True, modal=True)
-                            while True:
-                                event, vals = win.read()
-                                if event in (sg.WIN_CLOSED, "Ok"):
-                                    break
+                            
+                        if vals["-L-"]:
+                            if all_rgb:
+                                blurry_img=blurry.rgb2luma()
+                                deblurred_img=deblurred.rgb2luma()
+                        else:
+                            blurry_channels = list(blurry.split_channels())
+                            deblurred_channels = list(deblurred.split_channels())
+                            for i, k in enumerate(("-R-", "-G-", "-B-")):
+                                if vals[k]:
+                                    blurry_img = blurry_channels[i]
+                                    deblurred_img = deblurred_channels[i]
+
+                        bsnr = Img.BSNR(blurry_img=blurry_img, deblurred_img=deblurred_img)
+                        layout = [
+                                [sg.Text(f"BSNR: {np.round(bsnr, 4)}")],
+                                button_row("Ok"),
+                                ]
+                        win = sg.Window("BSNR", layout, keep_on_top=True, modal=True)
+                        while True:
+                            event, vals = win.read()
+                            if event in (sg.WIN_CLOSED, "Ok"):
+                                break
                         win.close()
-
-#                                        img1_channels = list(selected.img.split_channels())
-#                                        img2_channels = list(selected2.img.split_channels())
-#
-#                                        for i, k in enumerate(("-R-", "-G-", "-B-")):
-#                                            if vals[k]:
-#                                                img1 = img1_channels[i] 
-#                                                img2 = img2_channels[i] 
-#                                         
-#                                    for key, text in compare_lines(img1, img2).items():
-#                                        win[key].update(text) 
-
-
-
-
 
 
         case "Show ISNR":
@@ -811,7 +811,7 @@ while True:
                             [sg.Text("Deblurred Image:", size=(15, 1)),
                              sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
                             [sg.Push(),
-                             channel_selection(mode="radio"),
+                             channel_selection(mode="radio", rgb=False),
                              sg.Push()],
                             button_row("Ok", "Cancel"),
                             ]
@@ -826,29 +826,24 @@ while True:
                         else:
                             ideal, blurry, deblurred = (t.img for t in chosen)
                             all_rgb = all(im.mode == "RGB" for im in (ideal, blurry, deblurred))
-                            
+
+                           
                             if vals["-L-"]:
                                 if all_rgb:
-                                    isnr = Img.ISNR(original_img=ideal.rgb2luma(), blurry_img=blurry.rgb2luma(), deblurred_img=deblurred.rgb2luma())
-                                else:
-                                    isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-RGB-"]:
-                                isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-R-"]:
-                                ideal, _, _     = ideal.split_channels()
-                                blurry, _, _    = blurry.split_channels()
-                                deblurred, _, _ = deblurred.split_channels()
-                                isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-G-"]:
-                                _, ideal, _     = ideal.split_channels()
-                                _, blurry, _    = blurry.split_channels()
-                                _, deblurred, _ = deblurred.split_channels()
-                                isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
-                            elif vals["-B-"]:
-                                _, _, ideal     = ideal.split_channels()
-                                _, _, blurry    = blurry.split_channels()
-                                _, _, deblurred = deblurred.split_channels()
-                                isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
+                                    original_img  = ideal.rgb2luma()
+                                    blurry_img    = blurry.rgb2luma()
+                                    deblurred_img = deblurred.rgb2luma()
+                            else:
+                                ideal_channels = ideal.split_channels()
+                                blurry_channels = list(blurry.split_channels())
+                                deblurred_channels = list(deblurred.split_channels())
+                                for i, k in enumerate(("-R-", "-G-", "-B-")):
+                                    if vals[k]:
+                                        ideal_img     = ideal_channels[i]
+                                        blurry_img    = blurry_channels[i]
+                                        deblurred_img = deblurred_channels[i]
+
+                            isnr = Img.ISNR(original_img=ideal, blurry_img=blurry, deblurred_img=deblurred)
 
                             layout = [
                                     [sg.Text(f"ISNR: {np.round(isnr, 4)}")],
@@ -860,6 +855,7 @@ while True:
                                 if event in (sg.WIN_CLOSED, "Ok"):
                                     break
                         win.close()
+
 
         case "Show Magnitude Spectrum (2D)":
             if not selected:
@@ -1298,7 +1294,7 @@ while True:
                     [sg.Radio("Gaussian", group_id="BLUR_GROUP", default=True, key="-GAUSS-",   enable_events=True),
                      sg.Radio("Motion",   group_id="BLUR_GROUP",               key="-MOTION-",  enable_events=True),
                      sg.Radio("Defocus",  group_id="BLUR_GROUP",               key="-DEFOCUS-", enable_events=True)],
-                    row("Alpha", "-ALPHA-", 0.001),
+                    row("Alpha", "-ALPHA-", 0.01),
                     [sg.pin(sg.Column([row("Sigma",  "-SIGMA-",  1)], key="-GAUSS_OPTS-"))],
                     [sg.pin(sg.Column([row("Length", "-LENGTH-", 3),
                                        row("Angle", "-ANGLE-", 90)],  key="-MOTION_OPTS-",  visible=False))],
