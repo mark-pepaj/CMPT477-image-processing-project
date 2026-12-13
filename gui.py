@@ -92,14 +92,16 @@ def checkbox_loop():
 
 def channel_selection(mode="checkbox"):
     if mode == "checkbox":
-        return [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
+        return [
+                [sg.Text("Channel(s):")],
+                [sg.Radio("L",          group_id="CHANNEL_GROUP",   default=True,        key="-L-",   enable_events=True),
                 sg.Radio("RGB",        group_id="CHANNEL_GROUP",                        key="-RGB-", enable_events=True, disabled=not is_rgb),
                 sg.Checkbox("R", key="-R-",   default=True, disabled=True),
                 sg.Checkbox("G", key="-G-",   default=True, disabled=True),
-                sg.Checkbox("B", key="-B-",   default=True, disabled=True)]
+                sg.Checkbox("B", key="-B-",   default=True, disabled=True)]]
     else:
         return [
-                [sg.Text("Mode:")],
+                [sg.Text("Channel(s):")],
                 [sg.Radio("L",   group_id="CHANNEL_GROUP", default="True", key="-L-"),
                  sg.Radio("RGB", group_id="CHANNEL_GROUP",                 key="-RGB-", disabled=not is_rgb),
                  sg.Radio("R",   group_id="CHANNEL_GROUP",                 key="-R-",  disabled=not is_rgb),
@@ -214,14 +216,14 @@ menu = [
         ['Filters', ['Linear Convolution w/ Window', 'Mean Filter', 'Smart Mean (Gaussian Filter)',  'Median Filter', 'Differential Rank Impulse Detector (DRID)', 'Rank Order (EV)', 'Rank Order (ER)', 'Wiener', 'Ideal Mask']],
         ['Split/Combine', ['Split', 'Combine']],
         ['Transformations', ['RGB to L', 'L to RGB', 'RGB to YUV', 'YUV to RGB', 'RGB to HSI', 'HSI to RGB', 'Spatial to FFT', 'FFT to Spatial']],
-        ['Pad', ['Zero Pad', 'Mirror', 'Apodization']],
+        ['Pad', ['Zero Pad', 'Mirror']],
         ['Sharpen', ['Unsharp Mask']],
         ['Edge Detection', ['Laplace 1', 'Laplace 2', 'Directional Laplace', 'Sobel', 'Prewitt']],
         ['Apply Noise', ['Additive', ['Gaussian::noise', 'Periodic'], 'Impulse', ['Salt and Pepper', 'Bipolar', 'Random'], 'Multiplicative', ['Speckle']]],
         ['Apply Blur', ['Gaussian::blur', 'Motion', 'Defocus']],
         ['Generation', ['Additive Noise', ['Gaussian::generation', 'Periodic::generation'], 'Impulse Noise', ['Salt and Pepper::generation', 'Bipolar::generation', 'Random::generation'], 'Multiplicative Noise', ['Speckle::generation']]],
         ['Operations', ['Add Two Images', 'Subtract Two Images', 'Multiply Two Images', 'Divide Two Images']],
-        ['Orientation', ['Rotate 90° Clockwise', 'Rotate 90° Counterclockwise', 'Horizontal Flip', 'Vertical Flip']], 
+        ['Orientation', ['Horizontal Flip', 'Vertical Flip']],
         ['Windows', ['Clear All']],
         ]
 
@@ -363,7 +365,7 @@ while True:
                         transformed_img = selected.img.rgb2hsi()
                         suffix = "HSI"
                     stem = Path(selected.filename).stem
-                    tiles.append(Tile(img=yuv_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
+                    tiles.append(Tile(img=transformed_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_{suffix}"))
                     selected = select(None, tiles)
 
         case "L to RGB":
@@ -523,13 +525,6 @@ while True:
                     tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{stem}_mirror"))
                     selected = select(None, tiles)
 
-        case "Apodization":
-            pass
-#            if not selected:
-#                popup_error("Please select an image", keep_on_top=True)
-#            else:
-#                padded_img = selected.img.pad(pad_width=pad_width, mode="apodize")
-#                tiles.append(Tile(img=padded_img, x=spawn_x + 10 * len(tiles), y=spawn_y + 10 * len(tiles), name=f"{selected.filename.replace(".png", '')}_apodization"))
 
         case "Show Stats":
             if not selected:
@@ -736,9 +731,7 @@ while True:
                              sg.Combo(names, default_value=selected.filename if selected else None, key="-BLURRED-", readonly=True, size=(30, 1))],
                             [sg.Text("Deblurred Image:", size=(15, 1)),
                              sg.Combo(names, key="-DEBLURRED-", readonly=True, size=(30, 1))],
-                            [sg.Push(),
-                             channel_selection(mode="radio"),
-                             sg.Push()],
+                            [sg.Push(), channel_selection(mode="radio"), sg.Push()],
                             button_row("Ok", "Cancel"),
                             ]
                     win = sg.Window("Select Images", layout, keep_on_top=True, modal=True)
@@ -782,6 +775,22 @@ while True:
                                 if event in (sg.WIN_CLOSED, "Ok"):
                                     break
                         win.close()
+
+#                                        img1_channels = list(selected.img.split_channels())
+#                                        img2_channels = list(selected2.img.split_channels())
+#
+#                                        for i, k in enumerate(("-R-", "-G-", "-B-")):
+#                                            if vals[k]:
+#                                                img1 = img1_channels[i] 
+#                                                img2 = img2_channels[i] 
+#                                         
+#                                    for key, text in compare_lines(img1, img2).items():
+#                                        win[key].update(text) 
+
+
+
+
+
 
         case "Show ISNR":
             if len(tiles) < 3:
@@ -901,7 +910,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Mode:")],
                         channel_selection(mode="radio"),
                         button_row("Ok", "Cancel"),
                         ]
@@ -946,7 +954,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         domain_options(),
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
@@ -1022,7 +1029,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         domain_options(),
                         [sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
@@ -1057,7 +1063,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Push(), sg.Text("Window size:"), sg.Spin(list(range(3, 32, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1)),
                          sg.Text("Sigma:"),        sg.Input(default_text=1, key="-SIGMA-", size=(4, 1)), sg.Push()],
@@ -1098,7 +1103,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         button_row("Ok", "Cancel"),
@@ -1131,7 +1135,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                    [sg.Text("Channel(s):")],
                     channel_selection(),
                     [sg.Text("Filter:")],
                     [sg.Push(), sg.Radio("Rank Order ER",  group_id="FILTER_MODE",        default=True, key="-RANK_ORDER_ER-", enable_events=True),
@@ -1200,7 +1203,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         [sg.Text("Adaptive EV:"),
@@ -1248,7 +1250,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Window Size:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-WSIZE-", readonly=True, size=(4, 1))],
                         [sg.Text("ER:"),          sg.Spin(list(range(1, 256, 1)), initial_value=4, key="-ER-", readonly=True, size=(4, 1))],
@@ -1293,7 +1294,6 @@ while True:
                     return [sg.Text(f"{label}:", size=(7, 1)), sg.Input(default, key=key, size=(8, 1))]
 
                 layout = [
-                    [sg.Text("Channel(s):")],
                     channel_selection(),
                     [sg.Radio("Gaussian", group_id="BLUR_GROUP", default=True, key="-GAUSS-",   enable_events=True),
                      sg.Radio("Motion",   group_id="BLUR_GROUP",               key="-MOTION-",  enable_events=True),
@@ -1362,7 +1362,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Cutoff Frequency:"),       sg.Input(default_text=30,               key="-D0-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
@@ -1401,7 +1400,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Sigma:"), sg.Input(default_text=0.1, key="-STDFACTOR-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
@@ -1438,7 +1436,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
@@ -1475,7 +1472,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Text("n1:"), sg.Input(default_text=0, key="-N1-", size=(4, 1)),
@@ -1516,7 +1512,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("P:"), sg.Input(default_text=0.01, key="-PROB-", size=(4, 1))],
                         [sg.Text("Min:"), sg.Input(default_text=0, key="-MIN-", size=(4, 1)),
@@ -1557,7 +1552,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Sigma:"), sg.Input(default_text=0.1, key="-SIGMA-", size=(4, 1))],
                         button_row("Ok", "Cancel"),
@@ -1595,7 +1589,6 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 values = [round(i * np.pi / 8, 4) for i in range(8)]
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Amplitude:"), sg.Input(default_text=50,               key="-AMPLITUDE-", size=(5, 1))],
                         [sg.Text("Phase"),      sg.Spin(values, initial_value=np.pi/8,  key="-PHASE-", readonly=True, size=(10, 1))],
@@ -1640,7 +1633,6 @@ while True:
                 is_rgb = selected.img.mode == "RGB"
                 values = [round(i * 0.05, 2) for i in range(1, 101)]
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(), 
                         [sg.Text("Sigma"), sg.Spin(values, initial_value=1.0, key="-SIGMA-", readonly=True, size=(4, 1))],
                         domain_options(),
@@ -1675,7 +1667,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Length:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-LENGTH-", readonly=True, size=(4, 1))],
                         [sg.Text("Angle:"), sg.Spin(list(range(0, 360, 5)), initial_value=90, key="-ANGLE-",  readonly=True, size=(4, 1))],
@@ -1711,7 +1702,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Radius:"), sg.Spin(list(range(3, 256, 2)), initial_value=3, key="-RADIUS-", readonly=True, size=(4, 1))],
                         domain_options(),
@@ -1746,7 +1736,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("K"),    sg.Input(default_text=1.0, key="-K-", size=(4, 1))],
                         domain_options(push=True),
@@ -1785,7 +1774,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Upward",    group_id="DIRECTION_GROUP", default="Upward",    key="-UP-"),
@@ -1826,7 +1814,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Upward",     group_id="DIRECTION_GROUP", default="Upward",    key="-UP-"),
@@ -1867,7 +1854,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal",     group_id="DIRECTION_GROUP", default=True, key="-HORIZONTAL-"),
@@ -1918,7 +1904,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default=True,        key="-HORIZONTAL-"),
@@ -1959,7 +1944,6 @@ while True:
             else:
                 is_rgb = selected.img.mode == "RGB"
                 layout = [
-                        [sg.Text("Channel(s):")],
                         channel_selection(),
                         [sg.Text("Direction:")],
                         [sg.Radio("Horizontal", group_id="DIRECTION_GROUP", default="Upward",    key="-HORIZONTAL-"),
@@ -2243,18 +2227,6 @@ while True:
                 selected = select(None, tiles)
 
 
-#        case "Rotate 90° Clockwise":
-#            if not selected:
-#                popup_error("Please select an image", keep_on_top=True)
-#            else:
-#                selected.img.rotate()
-#                
-#        case "Rotate 90° Counterclockwise":
-#            if not selected:
-#                popup_error("Please select an image", keep_on_top=True)
-#            else:
-        
-
         case "Horizontal Flip" | "Vertical Flip":
             if not selected:
                 popup_error("Please select an image", keep_on_top=True)
@@ -2274,5 +2246,6 @@ while True:
                     t.delete_figures()
                 tiles = []
                 selected = None
+
 
 window.close()
