@@ -45,7 +45,6 @@ The options are as follows, from left to right on the toolbar:
     - Rank Order (EV)
     - Rank Order (ER)
     - Wiener
-    - Ideal Mask
 - Split/Combine
     - Split
     - Combine
@@ -61,7 +60,6 @@ The options are as follows, from left to right on the toolbar:
 - Pad
     - Zeros
     - Mirror
-    - Apodization (not yet implemented)
 - Sharpen
     - Unsharp Mask
 - Edge Detection
@@ -101,8 +99,6 @@ The options are as follows, from left to right on the toolbar:
     - Multiply Two Images
     - Divide Two Images
 - Orientation
-    - Rotate 90° Clockwise
-    - Rotate 90° Counterclockwise
     - Horizontal Flip
     - Vertical Flip
 - Windows
